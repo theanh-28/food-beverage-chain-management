@@ -8,6 +8,14 @@ OperationKind = Literal["query", "write", "function", "procedure"]
 
 
 @dataclass(frozen=True)
+class ParamSpec:
+    name: str
+    type: Literal["string", "integer", "decimal", "boolean", "date", "time", "timestamp", "json", "lines"]
+    required: bool = False
+    nullable: bool = False
+
+
+@dataclass(frozen=True)
 class Operation:
     id: str
     module: str
@@ -20,11 +28,40 @@ class Operation:
     description: str = ""
     required_params: tuple[str, ...] = ()
     allow_get: bool = False
+    params: tuple[ParamSpec, ...] = ()
+
+
+PARAMS: dict[str, tuple[ParamSpec, ...]] = {
+    "sales.list_orders": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date"), ParamSpec("date_to", "date"), ParamSpec("status", "string")),
+    "sales.order_detail": (ParamSpec("order_id", "string", True),),
+    "sales.create_draft": (ParamSpec("branch_id", "string", True), ParamSpec("employee_id", "string", True), ParamSpec("sales_channel", "string", True), ParamSpec("customer", "json")),
+    "sales.add_line": (ParamSpec("order_id", "string", True), ParamSpec("product_id", "string", True), ParamSpec("quantity", "integer", True), ParamSpec("parent_line", "integer"), ParamSpec("note", "string")),
+    "sales.update_line": (ParamSpec("order_id", "string", True), ParamSpec("line_no", "integer", True), ParamSpec("quantity", "integer"), ParamSpec("note", "string")),
+    "sales.delete_line": (ParamSpec("order_id", "string", True), ParamSpec("line_no", "integer", True)),
+    "sales.update_order": (ParamSpec("order_id", "string", True), ParamSpec("discount_type", "string"), ParamSpec("discount_value", "decimal"), ParamSpec("customer", "json")),
+    "sales.confirm_order": (ParamSpec("order_id", "string", True), ParamSpec("employee_id", "string", True)),
+    "sales.pay_order": (ParamSpec("order_id", "string", True), ParamSpec("payment_method", "string", True), ParamSpec("reference", "string")),
+    "sales.change_status": (ParamSpec("order_id", "string", True), ParamSpec("status", "string", True), ParamSpec("employee_id", "string", True)),
+    "inventory.list_products": (ParamSpec("status", "string"),), "inventory.product_detail": (ParamSpec("product_id", "string", True),),
+    "inventory.save_product": (ParamSpec("product", "json", True),), "inventory.list_ingredients": (ParamSpec("status", "string"),),
+    "inventory.save_ingredient": (ParamSpec("ingredient", "json", True),), "inventory.save_recipe": (ParamSpec("product_id", "string", True), ParamSpec("lines", "lines", True)),
+    "inventory.list_suppliers": (ParamSpec("status", "string"),), "inventory.save_supplier": (ParamSpec("supplier", "json", True),),
+    "inventory.list_receipts": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date"), ParamSpec("date_to", "date")), "inventory.receipt_detail": (ParamSpec("receipt_id", "string", True),),
+    "inventory.create_receipt": (ParamSpec("receipt", "json", True), ParamSpec("lines", "lines", True)), "inventory.list_stock": (ParamSpec("branch_id", "string"),),
+    "inventory.update_threshold": (ParamSpec("branch_id", "string", True), ParamSpec("ingredient_id", "string", True), ParamSpec("minimum_threshold", "decimal", True)), "inventory.low_stock": (ParamSpec("branch_id", "string"),),
+    "hr.list_branches": (ParamSpec("status", "string"),), "hr.save_branch": (ParamSpec("branch", "json", True),), "hr.list_employees": (ParamSpec("branch_id", "string"),),
+    "hr.employee_detail": (ParamSpec("employee_id", "string", True),), "hr.save_employee": (ParamSpec("employee", "json", True),), "hr.management_tree": (ParamSpec("employee_id", "string"),),
+    "hr.list_permissions": (ParamSpec("employee_id", "string", True),), "hr.save_permissions": (ParamSpec("employee_id", "string", True), ParamSpec("permissions", "lines", True)),
+    "hr.list_assignments": (ParamSpec("employee_id", "string"), ParamSpec("branch_id", "string"), ParamSpec("work_date", "date")), "hr.save_assignment": (ParamSpec("assignment", "json", True),),
+    "analytics.dashboard": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date"), ParamSpec("date_to", "date")), "analytics.revenue": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date", True), ParamSpec("date_to", "date", True), ParamSpec("group_by", "string", True)),
+    "analytics.top_products": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date"), ParamSpec("date_to", "date")), "analytics.inventory_flow": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date"), ParamSpec("date_to", "date")),
+}
 
 
 def pending(id: str, module: str, owner: str, path: str, method: str, description: str) -> Operation:
     kind: OperationKind = "query" if "/queries/" in path else "procedure"
-    return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, description=description)
+    specs = PARAMS[id]
+    return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, description=description, required_params=tuple(item.name for item in specs if item.required), params=specs)
 
 
 OPERATIONS = (

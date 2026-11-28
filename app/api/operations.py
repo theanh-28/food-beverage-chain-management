@@ -32,6 +32,13 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     missing = [name for name in operation.required_params if name not in params or params[name] is None]
     if missing:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Thiếu tham số bắt buộc.", "fields": missing})
+    for spec in operation.params:
+        value = params.get(spec.name)
+        if value is None:
+            continue
+        expected = {"string": str, "integer": int, "decimal": (int, float, str), "boolean": bool, "date": str, "time": str, "timestamp": str, "json": dict, "lines": list}[spec.type]
+        if not isinstance(value, expected) or (spec.type == "integer" and isinstance(value, bool)):
+            raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Tham số {spec.name} không đúng kiểu {spec.type}.", "fields": [spec.name]})
     try:
         return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, params)}
     except SqlConfigurationError as exc:
