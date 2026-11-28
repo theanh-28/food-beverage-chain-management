@@ -14,7 +14,7 @@ Triển khai luồng đơn nháp, dòng món/topping, giảm giá, xác nhận, 
 | `sales.add_line` | `procedures/add_line.sql` | Món chính/topping đúng cha, mỗi ly đồ uống số lượng 1. |
 | `sales.update_line` | `procedures/update_line.sql` | Chỉ sửa trạng thái cho phép; giữ lịch sử sau thanh toán. |
 | `sales.delete_line` | `procedures/delete_line.sql` | Quy tắc dòng cha-topping đã thống nhất với leader. |
-| `sales.update_order` | `procedures/update_order.sql` | Khách/giảm giá theo B08-B09; không sửa sau thanh toán. |
+| `sales.update_order` | `procedures/update_order.sql` | Khách/kênh bán/giảm giá theo B08-B09; chỉ đổi kênh khi `NHAP`, không sửa sau thanh toán. |
 | `sales.confirm_order` | `procedures/confirm_order.sql` | Có món chính, chốt giá, trả tổng do SQL tính. |
 | `sales.pay_order` | `procedures/pay_order.sql` | Một lần thanh toán, đúng trạng thái, xử lý cạnh tranh. |
 | `sales.change_status` | `procedures/change_status.sql` | Chỉ các chuyển trạng thái B10; hoàn tất phải đã thanh toán. |
@@ -32,7 +32,7 @@ Vận dụng JOIN, GROUP BY, subquery/CTE, View, Function/Procedure, Trigger, Tr
 
 - Topping sai đơn/sai cha, topping nhiều cấp, ly đồ uống có số lượng khác 1.
 - Xác nhận đơn không có món chính; giảm phần trăm/số tiền biên; giá chốt không đổi sau đổi giá.
-- Thanh toán sai trạng thái, thanh toán trùng đồng thời, hủy/chuyển trạng thái sai, sửa/xóa sau thanh toán.
+- Thanh toán sai trạng thái, thanh toán trùng đồng thời (locking cùng transaction), hủy/chuyển trạng thái sai, sửa/xóa sau thanh toán.
 - Quyền hoặc phân công không bao phủ thời điểm giao dịch.
 
 Mỗi PR từ `feat/sql-sales` phải có SQL, migration DDL (nếu có), test module, cập nhật contract/Registry và mô tả dependency. Không push `main`, không đánh dấu `IMPLEMENTED` khi chỉ có skeleton.

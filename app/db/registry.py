@@ -40,7 +40,7 @@ PARAMS: dict[str, tuple[ParamSpec, ...]] = {
     "sales.add_line": (ParamSpec("order_id", "string", True), ParamSpec("product_id", "string", True), ParamSpec("quantity", "integer", True), ParamSpec("parent_line", "integer"), ParamSpec("note", "string")),
     "sales.update_line": (ParamSpec("order_id", "string", True), ParamSpec("line_no", "integer", True), ParamSpec("quantity", "integer"), ParamSpec("note", "string")),
     "sales.delete_line": (ParamSpec("order_id", "string", True), ParamSpec("line_no", "integer", True)),
-    "sales.update_order": (ParamSpec("order_id", "string", True), ParamSpec("discount_type", "string"), ParamSpec("discount_value", "decimal"), ParamSpec("customer", "json")),
+    "sales.update_order": (ParamSpec("order_id", "string", True), ParamSpec("sales_channel", "string"), ParamSpec("discount_type", "string"), ParamSpec("discount_value", "decimal"), ParamSpec("customer", "json")),
     "sales.confirm_order": (ParamSpec("order_id", "string", True), ParamSpec("employee_id", "string", True)),
     "sales.pay_order": (ParamSpec("order_id", "string", True), ParamSpec("payment_method", "string", True), ParamSpec("reference", "string")),
     "sales.change_status": (ParamSpec("order_id", "string", True), ParamSpec("status", "string", True), ParamSpec("employee_id", "string", True)),

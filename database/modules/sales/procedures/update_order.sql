@@ -1,4 +1,4 @@
 -- PENDING - sales.update_order - Phụ trách: Hoàng Hoài Nam.
--- Input: order_id:string; discount_type:string?, discount_value:decimal?, customer:json?.
+-- Input: order_id:string; sales_channel, discount_type:string?, discount_value:decimal?, customer:json?.
 -- Bảng: don_hang; R6,R8,B08-B09,B11. Transaction có; output các tiền do SQL suy diễn.
--- Cần leader xác nhận có bổ sung sales_channel hay không; test giao hàng và ba loại giảm.
+-- Chỉ đổi sales_channel khi đơn NHAP; test giao hàng và ba loại giảm.

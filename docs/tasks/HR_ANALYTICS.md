@@ -9,7 +9,7 @@ Triển khai R1-R4, R15 và B01-B05: chi nhánh, nhân viên, người phụ tr�
 | Operation | Skeleton | Công việc và nghiệm thu |
 |---|---|---|
 | `hr.list_branches` | `database/modules/hr_analytics/queries/list_branches.sql` | Branch và người phụ trách theo status. |
-| `hr.save_branch` | `procedures/save_branch.sql` | R1/B02; khởi tạo FK vòng cùng employee trong transaction deferred. |
+| `hr.save_branch` | `procedures/save_branch.sql` | R1/B02; một procedure tạo branch và employee phụ trách trong cùng transaction deferred, không tách hai HTTP request. |
 | `hr.list_employees` | `queries/list_employees.sql` | Nhân viên theo branch. |
 | `hr.employee_detail` | `queries/employee_detail.sql` | Chi tiết, cấp trên, quyền. |
 | `hr.save_employee` | `procedures/save_employee.sql` | Không self-manager/cycle; dữ liệu R2-R3. |
@@ -19,7 +19,7 @@ Triển khai R1-R4, R15 và B01-B05: chi nhánh, nhân viên, người phụ tr�
 | `hr.list_assignments` | `queries/list_assignments.sql` | Phân công theo employee/branch/date. |
 | `hr.save_assignment` | `procedures/save_assignment.sql` | Không chồng ca, giờ kết thúc sau bắt đầu. |
 | `analytics.dashboard` | `queries/dashboard.sql` | Card tổng quan theo filter. |
-| `analytics.revenue` | `queries/revenue.sql` | Doanh thu đơn đã thanh toán theo `group_by` đã chốt. |
+| `analytics.revenue` | `queries/revenue.sql` | Doanh thu đơn đã thanh toán theo `group_by`: `day`, `branch`, `sales_channel`. |
 | `analytics.top_products` | `queries/top_products.sql` | Số lượng/tiền hàng trước giảm, xếp hạng nếu cần. |
 | `analytics.inventory_flow` | `queries/inventory_flow.sql` | Nhập, tiêu hao đơn hoàn tất, tồn suy diễn. |
 

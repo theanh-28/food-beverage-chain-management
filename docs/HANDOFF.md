@@ -16,7 +16,7 @@ Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration idempotent/checksu
 
 ## Kết quả kiểm chứng
 
-Xác minh Docker gần nhất: image Python 3.12 chạy `uv sync --locked --extra dev`, `pytest -q` có **21 passed** và `ruff check .` passed. PostgreSQL 17 và FastAPI khởi động thành công; `/ready` xác nhận 13 bảng nghiệp vụ, metadata có 38 operation nghiệp vụ PENDING và `/api/system/schema` dùng SQL metadata đã đăng ký. Migration chạy lại idempotent, checksum không đổi và không reset dữ liệu. Không test SQL nghiệp vụ nào được đánh dấu passed.
+Xác minh Docker gần nhất: image Python 3.12 chạy `uv sync --locked --extra dev`, `pytest -q` có **20 passed** và `ruff check .` passed. PostgreSQL 17 và FastAPI khởi động thành công; `/ready` xác nhận 13 bảng nghiệp vụ, metadata có 38 operation nghiệp vụ PENDING và `/api/system/schema` dùng SQL metadata đã đăng ký. Migration chạy lại idempotent, checksum không đổi và không reset dữ liệu. Không test SQL nghiệp vụ nào được đánh dấu passed.
 
 ## Công việc tiếp theo
 

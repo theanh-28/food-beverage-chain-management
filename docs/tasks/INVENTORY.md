@@ -18,7 +18,7 @@ Thực hiện R5, R11-R15 và B02, B05, B07, B12-B13: danh mục, công thức, 
 | `inventory.save_supplier` | `procedures/save_supplier.sql` | Ngừng dùng thay vì xóa dữ liệu đã phát sinh. |
 | `inventory.list_receipts` | `queries/list_receipts.sql` | Header phiếu nhập theo filter. |
 | `inventory.receipt_detail` | `queries/receipt_detail.sql` | Dòng nguyên liệu/đơn giá của phiếu. |
-| `inventory.create_receipt` | `procedures/create_receipt.sql` | Header+lines atomic, quyền/phân công HR, không trùng nguyên liệu. |
+| `inventory.create_receipt` | `procedures/create_receipt.sql` | Header+lines atomic, SQL sinh mã phiếu, quyền/phân công HR, không trùng nguyên liệu. |
 | `inventory.list_stock` | `queries/list_stock.sql` | Nhập, tiêu hao, tồn suy diễn theo branch. |
 | `inventory.update_threshold` | `procedures/update_threshold.sql` | Ngưỡng không âm cho cặp branch-nguyên liệu. |
 | `inventory.low_stock` | `queries/low_stock.sql` | Cảnh báo từ cùng công thức tồn. |
