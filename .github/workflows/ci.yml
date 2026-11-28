@@ -1,0 +1,22 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_DB: fnb_chain, POSTGRES_USER: fnb, POSTGRES_PASSWORD: fnb_dev_password }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U fnb -d fnb_chain" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://fnb:fnb_dev_password@localhost:5432/fnb_chain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -e '.[dev]'
+      - run: python scripts/migrate.py
+      - run: ruff check .
+      - run: pytest -q
