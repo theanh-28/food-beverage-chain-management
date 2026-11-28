@@ -1,6 +1,50 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>F&B Chain</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="/static/css/app.css" rel="stylesheet"></head><body>
-<div class="d-flex"><aside class="p-3 bg-dark text-white sidebar"><h4>F&B Chain</h4><small>MVP Foundation</small><hr>{% for key,label in [('dashboard','Tổng quan'),('sales','Bán hàng'),('orders','Đơn hàng'),('inventory','Nhập & tồn kho'),('products','Sản phẩm & nguyên liệu'),('employees','Chi nhánh & nhân sự'),('analytics','Thống kê'),('sql-status','Trạng thái SQL')] %}<a class="d-block py-2 text-white-50" href="/{{ '' if key == 'dashboard' else key }}">{{label}}</a>{% endfor %}</aside>
-<main class="flex-grow-1 p-4"><div id="connection" class="float-end badge text-bg-secondary">Đang kiểm tra kết nối…</div>{% if mode == 'preview' %}<div class="alert alert-warning">PREVIEW MODE – DỮ LIỆU MINH HỌA. Không phải kết quả PostgreSQL.</div>{% endif %}<h1 class="h3 text-capitalize">{{ page.replace('-', ' ') }}</h1>
-{% if page == 'dashboard' %}<div class="row g-3">{% for label in ['Doanh thu','Số đơn hàng','Dưới ngưỡng','Sản phẩm bán chạy'] %}<div class="col-md-3"><div class="card"><div class="card-body"><small>{{label}}</small><p class="h4">Chờ SQL</p></div></div></div>{% endfor %}</div><div class="alert alert-info mt-4">Các chỉ số sẽ do operation <code>analytics.dashboard</code> cung cấp.</div>
-{% elif page == 'sql-status' %}<table class="table table-sm"><thead><tr><th>Operation</th><th>Module</th><th>Chủ trách nhiệm</th><th>API</th><th>Trạng thái</th></tr></thead><tbody>{% for op in operations %}<tr><td><code>{{op.id}}</code><br><small>{{op.path}}</small></td><td>{{op.module}}</td><td>{{op.owner}}</td><td>{{op.api}}</td><td><span class="badge text-bg-{% if op.status == 'IMPLEMENTED' %}success{% else %}warning{% endif %}">{{op.status}}</span></td></tr>{% endfor %}</tbody></table>
-{% else %}<p class="text-muted">Giao diện tích hợp SQL cho module này. Các nút thao tác sẽ chỉ gọi operation đã đăng ký.</p><div class="card"><div class="card-body"><h2 class="h5">Dữ liệu minh họa giao diện</h2><pre>{{ sample | tojson(indent=2) }}</pre><button class="btn btn-primary" disabled>Chờ SQL nghiệp vụ</button></div></div>{% endif %}</main></div><script src="/static/js/app.js"></script></body></html>
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ title }} | F&B Chain</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/app.css" rel="stylesheet">
+  </head>
+  <body data-mode="{{ mode }}" data-page="{{ page }}">
+    <div class="app-shell">
+      <aside class="sidebar p-3">
+        <h1 class="h5 mb-1">F&B Chain</h1>
+        <p class="small text-white-50">MVP cơ sở dữ liệu</p>
+        <nav class="nav flex-column">
+          {% for key, label in [('dashboard','Tổng quan'),('sales','Bán hàng'),('orders','Đơn hàng'),('products','Sản phẩm & nguyên liệu'),('inventory','Nhập hàng & tồn kho'),('employees','Chi nhánh & nhân sự'),('analytics','Thống kê'),('sql-status','Trạng thái SQL')] %}
+          <a class="nav-link {% if page == key %}active{% endif %}" href="/{{ '' if key == 'dashboard' else key }}">{{ label }}</a>
+          {% endfor %}
+        </nav>
+      </aside>
+      <main class="content p-4">
+        <header class="d-flex justify-content-between align-items-center mb-4">
+          <div><h2 class="h3 mb-0">{{ title }}</h2><small class="text-muted">Dữ liệu nghiệp vụ được lấy qua SQL operation đã đăng ký.</small></div>
+          <span id="connection-status" class="badge text-bg-secondary">Đang kiểm tra kết nối</span>
+        </header>
+        {% if mode == 'preview' %}<div class="alert alert-warning"><strong>PREVIEW MODE – DỮ LIỆU MINH HỌA.</strong> Không kết nối PostgreSQL và không giả lập ghi nghiệp vụ.</div>{% endif %}
+        <div id="notice" class="alert d-none" role="alert"></div>
+
+        {% if page == 'dashboard' or page == 'analytics' %}
+        <section class="card mb-3"><div class="card-body"><form class="row g-2 operation-form" data-operation="analytics.dashboard"><div class="col-md-3"><label class="form-label">Chi nhánh</label><input name="branch_id" class="form-control"></div><div class="col-md-3"><label class="form-label">Từ ngày</label><input name="date_from" type="date" class="form-control"></div><div class="col-md-3"><label class="form-label">Đến ngày</label><input name="date_to" type="date" class="form-control"></div><div class="col-md-3 align-self-end"><button class="btn btn-primary">Tải số liệu</button></div></form></div></section>
+        <div class="row g-3 mb-3">{% for item in ['Doanh thu','Số đơn','Dưới ngưỡng','Sản phẩm bán chạy'] %}<div class="col-md-3"><div class="card metric"><div class="card-body"><small>{{ item }}</small><div class="h4 mb-0">Chờ SQL</div></div></div></div>{% endfor %}</div>
+        {% elif page == 'sales' %}
+        <section class="card"><div class="card-body"><h3 class="h5">Tạo đơn nháp</h3><form class="row g-2 operation-form" data-operation="sales.create_draft"><div class="col-md-3"><label class="form-label">Chi nhánh</label><input required name="branch_id" class="form-control"></div><div class="col-md-3"><label class="form-label">Nhân viên lập</label><input required name="employee_id" class="form-control"></div><div class="col-md-3"><label class="form-label">Kênh bán</label><select name="sales_channel" class="form-select"><option value="TAI_CHO">Tại chỗ</option><option value="MANG_DI">Mang đi</option><option value="GIAO_HANG">Giao hàng</option></select></div><div class="col-md-3 align-self-end"><button class="btn btn-primary">Tạo đơn</button></div></form><hr><p class="mb-0 text-muted">Sau khi tạo, dùng các operation thêm/cập nhật dòng, giảm giá, xác nhận, thanh toán và đổi trạng thái. Tổng tiền chính thức do SQL trả về.</p></div></section>
+        {% elif page == 'orders' %}
+        <section class="card"><div class="card-body"><form class="row g-2 operation-form" data-operation="sales.list_orders"><div class="col-md-3"><label class="form-label">Chi nhánh</label><input name="branch_id" class="form-control"></div><div class="col-md-3"><label class="form-label">Trạng thái</label><input name="status" class="form-control"></div><div class="col-md-3"><label class="form-label">Từ ngày</label><input name="date_from" type="date" class="form-control"></div><div class="col-md-3 align-self-end"><button class="btn btn-primary">Tra cứu đơn</button></div></form></div></section>
+        {% elif page == 'products' %}
+        <section class="row g-3"><div class="col-lg-7"><div class="card"><div class="card-body"><h3 class="h5">Sản phẩm</h3><form class="row g-2 operation-form" data-operation="inventory.list_products"><div class="col"><input name="status" class="form-control" placeholder="Trạng thái"></div><div class="col-auto"><button class="btn btn-primary">Tải bảng</button></div></form></div></div></div><div class="col-lg-5"><div class="card"><div class="card-body"><h3 class="h5">Thêm / sửa nguyên liệu</h3><form class="operation-form" data-operation="inventory.save_ingredient"><input name="ingredient_id" class="form-control mb-2" placeholder="Mã nguyên liệu"><input name="ingredient_name" class="form-control mb-2" placeholder="Tên nguyên liệu"><button class="btn btn-outline-primary">Gửi yêu cầu</button></form></div></div></div></section>
+        {% elif page == 'inventory' %}
+        <section class="card"><div class="card-body"><h3 class="h5">Tồn kho theo chi nhánh</h3><form class="row g-2 operation-form" data-operation="inventory.list_stock"><div class="col-md-4"><input name="branch_id" class="form-control" placeholder="Mã chi nhánh"></div><div class="col-auto"><button class="btn btn-primary">Tra cứu tồn</button></div></form><hr><h3 class="h5">Tạo phiếu nhập</h3><form class="operation-form" data-operation="inventory.create_receipt"><textarea name="receipt_payload" class="form-control mb-2" rows="3" placeholder="Dữ liệu header và các dòng theo SQL contract"></textarea><button class="btn btn-outline-primary">Gửi phiếu nhập</button></form></div></section>
+        {% elif page == 'employees' %}
+        <section class="row g-3"><div class="col-md-6"><div class="card"><div class="card-body"><h3 class="h5">Chi nhánh</h3><form class="operation-form" data-operation="hr.list_branches"><button class="btn btn-primary">Tải danh sách</button></form></div></div></div><div class="col-md-6"><div class="card"><div class="card-body"><h3 class="h5">Nhân viên và phân công</h3><form class="operation-form" data-operation="hr.list_employees"><input name="branch_id" class="form-control mb-2" placeholder="Mã chi nhánh"><button class="btn btn-primary">Tải nhân viên</button></form></div></div></div></section>
+        {% elif page == 'sql-status' %}
+        <section class="card"><div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Operation ID</th><th>Module</th><th>File SQL</th><th>API</th><th>Chủ trách nhiệm</th><th>Trạng thái</th></tr></thead><tbody>{% for op in operations %}<tr><td><code>{{ op.id }}</code><br><small>{{ op.description }}</small></td><td>{{ op.module }}</td><td><small>{{ op.path }}</small></td><td><code>{{ op.method }} {{ op.api }}</code></td><td>{{ op.owner }}</td><td><span class="badge text-bg-{% if op.status == 'IMPLEMENTED' %}success{% else %}warning{% endif %}">{{ op.status }}</span></td></tr>{% endfor %}</tbody></table></div></section>
+        {% endif %}
+        <section class="card mt-3"><div class="card-body"><h3 class="h5">Kết quả API</h3><div id="empty-state" class="text-muted">Chưa có dữ liệu. Hãy gửi form hoặc chọn thao tác phù hợp.</div><div class="table-responsive"><table id="result-table" class="table d-none"><thead></thead><tbody></tbody></table></div>{% if preview_data %}<p class="small text-muted mb-0">Mẫu bố cục: {{ preview_data.notice }}</p>{% endif %}</div></section>
+      </main>
+    </div>
+    <script src="/static/js/app.js"></script>
+  </body>
+</html>
