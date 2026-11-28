@@ -12,7 +12,7 @@ Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration idempotent/checksu
 
 ## Verification record
 
-Xác minh Docker gần nhất: `pytest` trong container có **18 passed**; `ruff check .` passed. PostgreSQL 17 và FastAPI khởi động thành công, `/ready` xác nhận 13 bảng nghiệp vụ. Migration chạy lại idempotent và không reset dữ liệu. Không test SQL nghiệp vụ nào được đánh dấu passed.
+Xác minh Docker gần nhất được cập nhật sau bản vá metadata registry; `pytest` và `ruff check .` phải được chạy trước khi merge PR #1. PostgreSQL 17 và FastAPI khởi động thành công, `/ready` xác nhận 13 bảng nghiệp vụ. Migration chạy lại idempotent và không reset dữ liệu. Không test SQL nghiệp vụ nào được đánh dấu passed.
 
 ## Next work
 

@@ -1,6 +1,6 @@
 """Registry là danh sách cho phép duy nhất để API thực thi SQL."""
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from typing import Literal
 
 OperationStatus = Literal["PENDING", "IMPLEMENTED"]
@@ -118,4 +118,25 @@ def get_operation(operation_id: str) -> Operation | None:
 
 
 def operation_data() -> list[dict]:
-    return [asdict(item) for item in OPERATIONS]
+    """Chỉ trả metadata JSON-safe; sentinel chỉ tồn tại trong validation nội bộ."""
+    result = []
+    for operation in OPERATIONS:
+        params = []
+        for spec in operation.params:
+            has_default = spec.default is not MISSING
+            params.append({
+                "name": spec.name,
+                "type": spec.type,
+                "required": spec.required,
+                "nullable": spec.nullable,
+                "has_default": has_default,
+                "default": spec.default if has_default else None,
+            })
+        result.append({
+            "id": operation.id, "module": operation.module, "owner": operation.owner,
+            "path": operation.path, "api": operation.api, "method": operation.method,
+            "kind": operation.kind, "status": operation.status, "description": operation.description,
+            "required_params": list(operation.required_params), "allow_get": operation.allow_get,
+            "params": params,
+        })
+    return result
