@@ -1,0 +1,16 @@
+.git
+.env
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+*.pyc
+*.egg-info
+nhom_11.pdf
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.codex
+.claude
+.cursor
+tmp_*

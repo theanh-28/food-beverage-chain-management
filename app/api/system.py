@@ -1,35 +1,55 @@
+import logging
+
 from fastapi import APIRouter, HTTPException
+from psycopg import Error as PsycopgError
+
 from app.config import settings
 from app.db.executor import SqlExecutor
 from app.db.registry import operation_data
 
-router = APIRouter(tags=["system"])
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["Hệ thống"])
+BUSINESS_TABLES = {
+    "chi_nhanh", "nhan_vien", "nhan_vien_quyen", "phan_cong", "nha_cung_cap",
+    "phieu_nhap", "chi_tiet_nhap", "nguyen_lieu", "san_pham", "cong_thuc", "ton",
+    "don_hang", "dong_don",
+}
+
 
 @router.get("/health")
-def health():
+def health() -> dict[str, str]:
     return {"status": "ok", "mode": settings.app_mode}
 
+
 @router.get("/ready")
-def ready():
+def ready() -> dict[str, str | int]:
     if settings.app_mode == "preview":
-        return {"status": "preview", "database": "not used"}
+        return {"status": "preview", "database": "not_used"}
     try:
-        tables = SqlExecutor().execute_technical("SELECT count(*) AS count FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('chi_nhanh','nhan_vien','don_hang','ton')")
-        if tables[0]["count"] != 4:
-            raise RuntimeError("foundation schema is incomplete")
-        return {"status": "ready", "database": "connected"}
-    except Exception as exc:
-        raise HTTPException(503, {"code": "DATABASE_NOT_READY", "message": str(exc)}) from exc
+        rows = SqlExecutor().execute_technical("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
+        missing = BUSINESS_TABLES - {row["table_name"] for row in rows}
+        if missing:
+            raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
+        return {"status": "ready", "database": "connected", "business_table_count": len(BUSINESS_TABLES)}
+    except HTTPException:
+        raise
+    except (PsycopgError, RuntimeError) as exc:
+        logger.exception("Database chưa sẵn sàng")
+        raise HTTPException(503, {"code": "DATABASE_UNAVAILABLE", "message": "Không thể kết nối cơ sở dữ liệu."}) from exc
+
 
 @router.get("/api/system/status")
-def status():
+def status() -> dict:
     return {"mode": settings.app_mode, "operations": operation_data()}
 
+
 @router.get("/api/system/schema")
-def schema():
+def schema() -> dict:
     if settings.app_mode == "preview":
         return {"mode": "preview", "tables": []}
     try:
-        return {"tables": SqlExecutor().execute_file("database/technical/table_counts.sql")}
-    except Exception as exc:
-        raise HTTPException(503, {"code": "DATABASE_NOT_READY", "message": str(exc)}) from exc
+        rows = SqlExecutor().execute_technical("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name")
+        return {"tables": rows}
+    except (PsycopgError, RuntimeError) as exc:
+        logger.exception("Không đọc được metadata schema")
+        raise HTTPException(503, {"code": "DATABASE_UNAVAILABLE", "message": "Không thể đọc schema cơ sở dữ liệu."}) from exc

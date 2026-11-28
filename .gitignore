@@ -6,4 +6,11 @@ __pycache__/
 *.pyc
 *.egg-info/
 nhom_11.pdf
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.codex/
+.claude/
+.cursor/
+.cursorrules
 tmp_*
