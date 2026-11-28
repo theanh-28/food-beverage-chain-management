@@ -15,7 +15,7 @@ services:
   app:
     build: .
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://fnb:fnb_dev_password@db:5432/fnb_chain}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fnb}:${POSTGRES_PASSWORD:-fnb_dev_password}@db:5432/${POSTGRES_DB:-fnb_chain}
       APP_MODE: ${APP_MODE:-database}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
