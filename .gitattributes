@@ -1,0 +1,2 @@
+# Giữ LF để byte migration ổn định khi runner kiểm tra checksum trên Windows.
+database/migrations/*.sql text eol=lf
