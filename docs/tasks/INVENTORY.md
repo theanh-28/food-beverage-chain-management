@@ -25,7 +25,7 @@ Thực hiện R5, R11-R15 và B02, B05, B07, B12-B13: danh mục, công thức, 
 
 ## Thứ tự, object và test
 
-1. Chốt JSON product/ingredient/supplier/receipt/lines với leader; thống nhất object quyền/phân công HR.
+1. Dùng JSON contract đã chốt và `fn_check_employee_permission`; dùng `fn_calculate_inventory` cho tồn suy diễn.
 2. Hoàn thiện danh mục và công thức, rồi query phiếu nhập/dòng nhập.
 3. Viết transaction phiếu nhập; sau đó View/query tồn, tiêu hao và cảnh báo từ dữ liệu chính thức.
 4. Dùng View, Function/Procedure, Trigger, Transaction, Index/EXPLAIN ANALYZE khi có lý do; DDL object phải là migration mới được review.

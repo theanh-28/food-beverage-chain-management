@@ -6,13 +6,13 @@
 
 - API: `POST /api/operations/{operation_id}`, body `{"params": {...}}`. Backend chuyển `decimal` thành `Decimal`, `date`/`time`/`timestamp` thành kiểu Python tương ứng và object/list thành `Jsonb`.
 - Kiểu: `string`, `integer`, `decimal`, `boolean`, `date` (`YYYY-MM-DD`), `time` (`HH:MM[:SS]`), `timestamp` (ISO-8601), `json` (object), `lines` (mảng object). Chuỗi mã và SĐT luôn giữ dạng `string`.
-- Tham số không bắt buộc được truyền `NULL` nếu Registry có default `NULL`; SQL phải nhận đúng named placeholder. Không thêm placeholder ngoài Registry nếu chưa thống nhất với leader.
+- Tham số cấp cao nhất không bắt buộc hiện được Registry materialize thành `NULL`; backend hiện **không phân biệt** client bỏ hẳn tham số với client gửi `null`. Vì vậy chỉ object JSON có semantics Partial Update bên dưới mới phân biệt được thuộc tính không gửi và `NULL`.
 - Đầu ra query là nhiều dòng; procedure trả một dòng trạng thái hoặc object đã ghi. `sales.order_detail` và `inventory.receipt_detail` trả **một dòng header** với cột `lines:json` là danh sách dòng; không trả header lặp lại theo từng dòng.
 - DDL tạo View, Function, Procedure, Trigger, Index phải ở migration mới đã review. File operation runtime chỉ gọi/query object đã cài. Executor mở transaction kỹ thuật và commit/rollback một lần; procedure không tự `COMMIT`/`ROLLBACK` trái contract.
 
 ## Cấu trúc JSON dùng chung
 
-| Object | Trường contract tối thiểu | Cần leader xác nhận |
+| Object | Trường contract tối thiểu | Ý nghĩa / nullable |
 |---|---|---|
 | `customer` | `name:string?`, `phone:string?`, `delivery_address:string?` | NULL được phép trừ `GIAO_HANG`, khi đó cả ba bắt buộc theo B09. |
 | `product` | `product_id:string`, `name:string`, `size:string`, `type:DO_UONG\|DO_AN_VAT\|TOPPING`, `description:string?`, `status:DANG_BAN\|NGUNG_BAN`, `price:decimal` | Mã `SP...` do người dùng nhập khi tạo; khi cập nhật `product_id` bắt buộc, trường không gửi giữ nguyên theo procedure đã chốt. |
@@ -21,10 +21,14 @@
 | `branch` | `branch_id:string`, `name:string`, `address:string`, `phone:string`, `opened_on:date`, `status:HOAT_DONG\|NGUNG_HOAT_DONG`, `manager:employee` | Mã `CN...` do người dùng nhập; `manager` là object employee đầy đủ khi khởi tạo vòng FK. |
 | `employee` | `employee_id:string`, `name:string`, `phone:string`, `email:string`, `start_date:date`, `status:DANG_LAM\|NGUNG_LAM`, `role:string`, `salary:decimal`, `branch_id:string`, `manager_id:string?` | Mã `NV...` do người dùng nhập; `manager_id=NULL` nghĩa không có cấp trên. |
 | `receipt` | `supplier_id:string`, `branch_id:string`, `employee_id:string`, `received_at:timestamp`, `note:string?` | `receipt_id` không nhận từ client: SQL sinh `so_phieu`; NULL note hợp lệ. |
-| `permissions` | từng object `{permission:string}` | `lines` thay toàn bộ tập quyền trong transaction; mảng rỗng chỉ hợp lệ nếu leader chấp thuận. |
+| `permissions` | từng object `{permission:string}` | `lines` thay toàn bộ tập quyền trong transaction; mảng rỗng nghĩa thu hồi toàn bộ quyền. |
 | `lines` công thức | từng object: `ingredient_id:string`, `quantity:decimal` | thay toàn bộ công thức; không rỗng, quantity > 0. |
 | `lines` phiếu nhập | từng object: `ingredient_id:string`, `quantity:decimal`, `unit_price:decimal` | không rỗng, ingredient không lặp, quantity > 0, unit_price >= 0. |
 | `assignment` | `employee_id:string`, `branch_id:string`, `work_date:date`, `start_time:time`, `end_time:time`, `task:string` | SQL sinh `assignment_no`; khi cập nhật phải dùng khóa `(employee_id, assignment_no)` trong object đã chốt. |
+
+### Partial Update trong object JSON
+
+Áp dụng cho object `product`, `ingredient`, `supplier`, `branch`, `employee`, `assignment` đã tồn tại: thuộc tính **không có trong object** giữ giá trị hiện tại; thuộc tính có giá trị `null` xóa giá trị nếu cột DDL cho phép NULL; `null` cho cột NOT NULL bị từ chối; thuộc tính không thuộc contract bị từ chối; Primary Key không thay đổi. Quy tắc này không áp dụng cho `receipt`, `customer`, `lines` hoặc tham số top-level bị Registry mặc định `NULL`.
 
 ## Miền giá trị foundation đã chốt
 
@@ -36,7 +40,7 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 
 | Operation / file | Input | Output tối thiểu | R/B, transaction, nghiệm thu |
 |---|---|---|---|
-| `sales.list_orders` `queries/list_orders.sql` | `branch_id?`, `date_from?`, `date_to?`, `status?` | `order_id`, `created_at`, `service_no`, `branch_id`, `employee_id`, `sales_channel`, `order_status`, `payment_status` | R6,R9,R15; lọc NULL đúng, không ghi; **xác nhận** tên cột UI. |
+| `sales.list_orders` `queries/list_orders.sql` | `branch_id?`, `date_from?`, `date_to?`, `status?` | `order_id`, `created_at`, `service_no`, `branch_id`, `employee_id`, `sales_channel`, `order_status`, `payment_status` | R6,R9,R15; lọc NULL đúng, không ghi. |
 | `sales.order_detail` `queries/order_detail.sql` | `order_id` | `order_id`, branch/employee/channel/status, `customer:json`, discount/payment fields, `merchandise_amount`, `actual_discount`, `amount_due`, `lines:json[]` (`line_no`, `product_id`, `product_name`, `quantity`, `unit_price`, `parent_line`, `note`) | R6-R10,B06-B11; không ghi; topping phải cùng đơn. |
 | `sales.create_draft` `procedures/create_draft.sql` | `branch_id`, `employee_id`, `sales_channel`, `customer?` | `order_id`, `service_no`, `order_status`, `created_at` | R6,B02,B09; transaction có; SQL sinh mã đơn/số phục vụ theo branch-ngày và chống xung đột đồng thời. |
 | `sales.add_line` `procedures/add_line.sql` | `order_id`, `product_id`, `quantity`, `parent_line?`, `note?` | `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status` | R7,B06,B11; transaction có; test topping sai cha, đồ uống số lượng khác 1. |
@@ -51,7 +55,7 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 
 | Operation / file | Input | Output tối thiểu | R/B, transaction, nghiệm thu |
 |---|---|---|---|
-| `inventory.list_products` `queries/list_products.sql` | `status?` | `product_id`, `name`, `size`, `type`, `price`, `status` | R5,B05; không ghi; **xác nhận** miền status. |
+| `inventory.list_products` `queries/list_products.sql` | `status?` | `product_id`, `name`, `size`, `type`, `price`, `status` | R5,B05; không ghi; dùng miền `DANG_BAN`/`NGUNG_BAN`. |
 | `inventory.product_detail` `queries/product_detail.sql` | `product_id` | product fields, `ingredient_id`, `quantity`, `unit` | R5,R12,B07; không ghi; hiển thị cả công thức. |
 | `inventory.save_product` `procedures/save_product.sql` | `product:json` | product đã lưu | R5,B05,B11,B13; transaction có; không hồi tố sản phẩm đã dùng. |
 | `inventory.list_ingredients` `queries/list_ingredients.sql` | `status?` | `ingredient_id`, `name`, `unit`, `storage`, `status` | R11; không ghi. |
@@ -77,33 +81,38 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `hr.save_employee` `procedures/save_employee.sql` | `employee:json` | employee đã lưu | R2-R3,B02-B05; transaction có; không self/cycle. |
 | `hr.management_tree` `queries/management_tree.sql` | `employee_id?` | `employee_id`, `manager_id`, `depth`, `path` **xác nhận leader** | R3,B03; Recursive CTE; không ghi. |
 | `hr.list_permissions` `queries/list_permissions.sql` | `employee_id` | `employee_id`, `permission` | R2,B02; không ghi. |
-| `hr.save_permissions` `procedures/save_permissions.sql` | `employee_id`, `permissions:lines` | `employee_id`, `permission_count` | R2,B02; transaction có; **xác nhận** shape mỗi line `{permission:string}`. |
+| `hr.save_permissions` `procedures/save_permissions.sql` | `employee_id`, `permissions:lines` (`{permission:string}`) | `employee_id`, `permission_count` | R2,B02; transaction có; mảng rỗng thu hồi toàn bộ quyền. |
 | `hr.list_assignments` `queries/list_assignments.sql` | `employee_id?`, `branch_id?`, `work_date?` | `employee_id`, `assignment_no`, `branch_id`, `work_date`, `start_time`, `end_time`, `task` | R4,B04; không ghi. |
 | `hr.save_assignment` `procedures/save_assignment.sql` | `assignment:json` | assignment đã lưu | R4,B02,B04; transaction có; chống chồng ca. |
-| `analytics.dashboard` `queries/dashboard.sql` | `branch_id?`, `date_from?`, `date_to?` | `revenue`, `order_count`, `low_stock_count`, `top_product_name?` | R15; không ghi; **xác nhận** shape card. |
+| `analytics.dashboard` `queries/dashboard.sql` | `branch_id?`, `date_from?`, `date_to?` | `revenue`, `order_count`, `low_stock_count`, `top_product_id?`, `top_product_name?` | R15; không ghi. |
 | `analytics.revenue` `queries/revenue.sql` | `branch_id?`, `date_from`, `date_to`, `group_by` | `period?`, `branch_id?`, `sales_channel?`, `revenue` | R15; không ghi; `group_by` chỉ `day`, `branch`, `sales_channel`; chỉ đơn đã thanh toán. |
 | `analytics.top_products` `queries/top_products.sql` | `branch_id?`, `date_from?`, `date_to?` | `product_id`, `product_name`, `quantity_sold`, `merchandise_amount`, `rank?` | R15; không ghi; Window Function nếu xếp hạng. |
 | `analytics.inventory_flow` `queries/inventory_flow.sql` | `branch_id?`, `date_from?`, `date_to?` | `ingredient_id`, `received`, `consumed`, `remaining`, `unit` | R15,B07,B13; không ghi; Sales chỉ cấp đơn hoàn tất. |
 
-## Quyết định leader cần chốt trước khi triển khai
+## Quy ước database object và quyết định đã chốt
 
 ### Object database dùng chung
 
 | Chủ sở hữu | Chữ ký/đầu vào | Đầu ra và trách nhiệm |
 |---|---|---|
-| HR | `employee_id:string`, `permission:string`, `branch_id:string`, `occurred_at:timestamp` | Function/View trả `allowed:boolean`, `reason_code:string?`; kiểm quyền và phân công bao phủ thời điểm. Sales dùng quyền bán, Inventory dùng quyền nhập. |
-| Sales | `order_id:string` | Function/View trả `merchandise_amount:decimal`, `actual_discount:decimal`, `amount_due:decimal`, `payment_status:string`, `order_status:string`; nguồn duy nhất cho thanh toán/Analytics. |
-| Inventory | `branch_id:string?`, `date_from:date?`, `date_to:date?` | View/query trả `branch_id`, `ingredient_id`, `received:decimal`, `consumed:decimal`, `remaining:decimal`, `unit`; nguồn duy nhất cho cảnh báo/Analytics. |
+| HR | `fn_check_employee_permission(employee_id:string, permission:string, branch_id:string, occurred_at:timestamp)` | Trả `allowed:boolean`, `reason_code:string?`; kiểm quyền/phân công bao phủ. `reason_code`: `EMPLOYEE_NOT_FOUND`, `EMPLOYEE_INACTIVE`, `BRANCH_NOT_FOUND`, `BRANCH_INACTIVE`, `PERMISSION_DENIED`, `NO_ACTIVE_ASSIGNMENT`. |
+| Sales | `fn_calculate_order_totals(order_id:string)` | Trả `merchandise_amount:decimal`, `actual_discount:decimal`, `amount_due:decimal`, `payment_status:string`, `order_status:string`; nguồn duy nhất cho thanh toán/Analytics. |
+| Inventory | `fn_calculate_inventory(branch_id:string?, date_from:date?, date_to:date?)` | Trả `branch_id`, `ingredient_id`, `received:decimal`, `consumed:decimal`, `remaining:decimal`, `unit`; nguồn duy nhất cho cảnh báo/Analytics. |
 
-Leader review tên object và migration DDL trước khi module khác tham chiếu. Executor chỉ gọi operation runtime, không lặp DDL object trong operation file.
+Tiền tố: `fn_` Function, `sp_` Stored Procedure, `vw_` View, `trg_` Trigger, `idx_` Index, `uq_` Unique Index/constraint, `seq_` Sequence. Leader review migration DDL trước khi module khác tham chiếu. Executor chỉ gọi operation runtime, không lặp DDL object trong operation file.
+
+### Đồng thời và người phụ trách chi nhánh
+
+`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập.
+
+Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nhánh, có `DANG_LAM` và chưa phụ trách chi nhánh khác. Không chuyển chi nhánh hoặc xóa nhân viên phụ trách nếu chưa có người thay thế. Quy tắc này hiện là SQL nghiệp vụ HR theo R1/B02, không thay đổi DDL foundation.
 
 ### Quy ước migration
 
 Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. Thành viên gửi DDL đề xuất trong PR; leader đặt tên `NNN_mo_ta.sql`, review dependency/checksum rồi merge. Không sửa migration đã áp dụng.
 
-### Điểm còn cần leader xác nhận
+### Điểm còn cần thống nhất khi triển khai
 
-1. Chính sách update object JSON: field không gửi là giữ nguyên hay lỗi; field gửi `NULL` nghĩa xóa giá trị nullable hay lỗi.
-2. Tên thật của ba database object dùng chung và mã `reason_code` lỗi.
-3. Isolation level cụ thể cho thanh toán nếu locking hàng đơn chưa đủ theo thử nghiệm cạnh tranh.
-4. Chiến lược sửa branch/employee đã tồn tại khi có manager khác; contract tạo mới đã chốt trong `hr.save_branch`.
+1. Cột `path` của `hr.management_tree` dùng `text`, `text[]` hay JSON; các cột `employee_id`, `manager_id`, `depth` đã chốt.
+2. Quy tắc thay thế/cập nhật chênh lệch công thức trong `inventory.save_recipe`; contract hiện yêu cầu kết quả cuối cùng có ít nhất một dòng.
+3. Cấu trúc `reference` theo từng phương thức thanh toán, vì PDF chỉ cho phép NULL với tiền mặt mà không định nghĩa miền phương thức.

@@ -2,4 +2,4 @@
 -- Input: branch_id?, date_from?, date_to?, status?; kiểu string/date, NULL nghĩa không lọc.
 -- Bảng: don_hang, chi_nhanh, nhan_vien; R6,R9,R15.
 -- Output: header đơn và trạng thái thanh toán theo docs/SQL_CONTRACTS.md.
--- Không ghi/transaction. Cần leader chốt tên cột UI; test filter NULL và phạm vi ngày.
+-- Không ghi/transaction. Cột output theo SQL_CONTRACTS; test filter NULL và phạm vi ngày.

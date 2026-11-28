@@ -1,4 +1,4 @@
 -- PENDING - hr.save_branch - Phụ trách: Lê Ngọc Hiển.
 -- Input: branch:json theo SQL_CONTRACTS; bảng chi_nhanh, nhan_vien.
 -- R1,B02; transaction có. FK vòng deferred cần tạo branch-manager cùng transaction.
--- Output branch; test manager sai branch và commit FK không hợp lệ.
+-- Manager mới phải đúng branch, DANG_LAM, chưa phụ trách branch khác; phải có thay thế trước khi bỏ manager cũ.

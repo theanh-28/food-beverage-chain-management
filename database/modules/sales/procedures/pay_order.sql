@@ -1,4 +1,4 @@
 -- PENDING - sales.pay_order - Phụ trách: Hoàng Hoài Nam.
 -- Input: order_id, payment_method:string; reference:string?. Bảng: don_hang.
--- R9-R10,B10-B11; transaction và locking có để thanh toán tối đa một lần.
+-- R9-R10,B10-B11; READ COMMITTED, row-level locking cùng quy ước cho mọi thao tác đổi đơn.
 -- Output trạng thái thanh toán, paid_at, amount_due; test cạnh tranh, trạng thái sai, tiền mặt NULL.

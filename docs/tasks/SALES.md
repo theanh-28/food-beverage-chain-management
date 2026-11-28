@@ -21,9 +21,9 @@ Triển khai luồng đơn nháp, dòng món/topping, giảm giá, xác nhận, 
 
 ## Object, kỹ thuật và thứ tự đề xuất
 
-1. Thống nhất View/function kiểm tra HR và contract JSON với leader.
+1. Dùng `fn_check_employee_permission` và `fn_calculate_order_totals` theo SQL contract.
 2. Viết query đọc, sau đó procedure dòng đơn và object tính tiền/giảm giá.
-3. Viết transaction xác nhận/thanh toán; dùng locking/isolation phù hợp để chống thanh toán trùng.
+3. Viết transaction xác nhận/thanh toán dùng `READ COMMITTED`, row-level locking và test hai kết nối độc lập.
 4. Bổ sung Trigger/Function/View chỉ khi cần bảo toàn B06-B11; DDL đưa vào migration mới đã review, không vào runtime SQL.
 
 Vận dụng JOIN, GROUP BY, subquery/CTE, View, Function/Procedure, Trigger, Transaction và locking khi thật sự phục vụ yêu cầu. Không dùng kỹ thuật chỉ để đủ danh sách.

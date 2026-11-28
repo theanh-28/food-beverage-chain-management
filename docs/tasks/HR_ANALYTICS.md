@@ -25,7 +25,7 @@ Triển khai R1-R4, R15 và B01-B05: chi nhánh, nhân viên, người phụ tr�
 
 ## Thứ tự, kỹ thuật và test
 
-1. Chốt procedure/function dùng chung về quyền, phân công và cách tạo branch-manager; công bố contract cho Sales/Inventory.
+1. Xây dựng `fn_check_employee_permission`; dùng `fn_calculate_order_totals` và `fn_calculate_inventory` khi Analytics tích hợp.
 2. Làm query danh mục, permissions, assignments; tiếp đến write transaction/cycle/overlap.
 3. Làm management tree Recursive CTE và analytics sau khi Sales/Inventory cung cấp object chính thức.
 4. Dùng JOIN, CTE/Recursive CTE, GROUP BY/HAVING, Window Function, View, Function/Procedure, Trigger, Transaction, Index và EXPLAIN ANALYZE khi phù hợp với operation.
