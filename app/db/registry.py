@@ -1,10 +1,11 @@
 """Registry là danh sách cho phép duy nhất để API thực thi SQL."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
 OperationStatus = Literal["PENDING", "IMPLEMENTED"]
 OperationKind = Literal["query", "write", "function", "procedure"]
+MISSING = object()
 
 
 @dataclass(frozen=True)
@@ -13,7 +14,7 @@ class ParamSpec:
     type: Literal["string", "integer", "decimal", "boolean", "date", "time", "timestamp", "json", "lines"]
     required: bool = False
     nullable: bool = False
-    default: object | None = None
+    default: object = MISSING
 
 
 @dataclass(frozen=True)
@@ -61,7 +62,8 @@ PARAMS: dict[str, tuple[ParamSpec, ...]] = {
 
 def pending(id: str, module: str, owner: str, path: str, method: str, description: str) -> Operation:
     kind: OperationKind = "query" if "/queries/" in path else "procedure"
-    specs = PARAMS[id]
+    # SQL file luôn nhận đủ placeholder: tham số tùy chọn mặc định NULL nếu contract không nêu giá trị khác.
+    specs = tuple(replace(item, nullable=True, default=None) if not item.required else item for item in PARAMS[id])
     return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, description=description, required_params=tuple(item.name for item in specs if item.required), params=specs)
 
 

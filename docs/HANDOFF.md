@@ -4,7 +4,7 @@ Trạng thái bàn giao: **MVP_FOUNDATION_READY** và **SQL_PENDING**. Không ph
 
 ## Result
 
-Foundation contains PostgreSQL 17 DDL for all 13 report tables, idempotent migrations, FastAPI/Psycopg registered executor, API/UI MVP, preview mode, Docker, tests and CI. Business SQL is deliberately pending; see module tasks. The original PDF is excluded because it contains student personal data.
+Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration idempotent/checksum, FastAPI/Psycopg executor/registry, giao diện operation dùng chung, Preview Mode, Docker và CI. SQL nghiệp vụ vẫn PENDING; PDF gốc không được commit vì chứa dữ liệu cá nhân.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Foundation contains PostgreSQL 17 DDL for all 13 report tables, idempotent migra
 
 ## Verification record
 
-Actual local verification (2026-11-28): `python -m ruff check .` passed; `python -m pytest -q` yielded **5 passed, 2 skipped** (the two PostgreSQL integration tests were skipped only because no local `DATABASE_URL` was configured). Docker Compose successfully built and started PostgreSQL 17 and the FastAPI app; both health checks became healthy. In the Docker database, migration was rerun idempotently, `information_schema` reported **13** business tables, and a deferred transaction successfully inserted the required CHI_NHANH/NHAN_VIEN cycle. No business SQL test is marked passed until implemented. Git state, remote SHA and Actions result are recorded after final push from evidence, not guessed.
+Xác minh Docker gần nhất: `pytest` trong container có **18 passed**; `ruff check .` passed. PostgreSQL 17 và FastAPI khởi động thành công, `/ready` xác nhận 13 bảng nghiệp vụ. Migration chạy lại idempotent và không reset dữ liệu. Không test SQL nghiệp vụ nào được đánh dấu passed.
 
 ## Next work
 

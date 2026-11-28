@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 
 from app.config import settings
 from app.db.executor import SqlConfigurationError, SqlExecutor
-from app.db.registry import get_operation
+from app.db.registry import MISSING, get_operation
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Tích hợp SQL"])
@@ -34,7 +34,7 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         raise HTTPException(501, {"code": "PREVIEW_SQL_DISABLED", "message": "Preview Mode không thực thi SQL hoặc thao tác ghi.", "operation": operation_id})
     supplied = dict(params)
     for spec in operation.params:
-        if spec.name not in supplied and spec.default is not None:
+        if spec.name not in supplied and spec.default is not MISSING:
             supplied[spec.name] = spec.default
     missing = [name for name in operation.required_params if name not in supplied or supplied[name] is None]
     if missing:

@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 from app.db.executor import SqlConfigurationError, SqlExecutor
 from app.db.registry import Operation
+from app.db.registry import get_operation
 from app.main import app
 
 
@@ -67,3 +68,9 @@ def test_invalid_typed_parameter_is_rejected(database_url):
 def test_non_finite_decimal_is_rejected(database_url):
     response = TestClient(app).post("/api/operations/system.typed_params", json={"params": {"amount": "NaN", "day": "2026-11-28", "payload": {}}})
     assert response.status_code == 422
+
+
+def test_optional_contract_parameters_default_to_null():
+    operation = get_operation("sales.list_orders")
+    assert operation is not None
+    assert all(spec.nullable and spec.default is None for spec in operation.params)
