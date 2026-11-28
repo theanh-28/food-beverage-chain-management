@@ -2,9 +2,29 @@
 
 Nền tảng MVP cho đồ án Cơ sở dữ liệu. PostgreSQL là nguồn dữ liệu chính thức. Trạng thái: **MVP_FOUNDATION_READY**, **SQL_PENDING**.
 
+## Chạy toàn bộ hệ thống bằng Docker
+
 ```powershell
+git clone https://github.com/theanh-28/food-beverage-chain-management.git
+cd food-beverage-chain-management
 Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Giao diện: http://localhost:8000. Swagger: http://localhost:8000/docs. PostgreSQL bind `localhost:5432`. Migration dùng checksum và không reset dữ liệu. Kiểm thử: `docker compose exec app pytest -q`; lint: `docker compose exec app ruff check .`. Thành viên bắt đầu tại `docs/tasks/`, `docs/SQL_CONTRACTS.md` và Registry.
+Giao diện: http://localhost:8000. Swagger: http://localhost:8000/docs. PostgreSQL bind `localhost:5432`. Migration dùng checksum và không reset dữ liệu. Kiểm thử: `docker compose exec app pytest -q`; lint: `docker compose exec app ruff check .`.
+
+## Phát triển backend local với uv
+
+Python chuẩn là 3.12, được ghim tại `.python-version`. Cài [uv](https://docs.astral.sh/uv/), sau đó chạy:
+
+```powershell
+uv sync --extra dev
+docker compose up -d db
+$env:DATABASE_URL = "postgresql://fnb:fnb_dev_password@localhost:5432/fnb_chain"
+uv run python scripts/migrate.py
+uv run uvicorn app.main:app --reload
+```
+
+Trong Docker, hostname là `db`; khi backend chạy trực tiếp trên Windows, dùng `localhost`. Chạy kiểm thử local bằng `uv run pytest -q` và lint bằng `uv run ruff check .`. Preview không cần PostgreSQL: đặt `APP_MODE=preview` trước khi chạy Uvicorn. Không commit `.venv`; `uv.lock` được commit để đồng bộ dependency.
+
+Thành viên bắt đầu tại `docs/tasks/`, `docs/SQL_CONTRACTS.md` và Registry.
