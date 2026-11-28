@@ -1,1 +1,3 @@
--- PENDING | hr.management_tree | Lê Ngọc Hiển | Cây quản lý Recursive CTE; R3,B03.
+-- PENDING - hr.management_tree - Phụ trách: Lê Ngọc Hiển.
+-- Input: employee_id:string?; bảng nhan_vien. Recursive CTE theo R3,B03.
+-- Output employee_id, manager_id, depth, path cần leader chốt; không ghi. Test cycle.

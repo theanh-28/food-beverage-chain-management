@@ -1,1 +1,3 @@
--- PENDING | hr.list_employees | Lê Ngọc Hiển | Danh sách nhân viên; R2.
+-- PENDING - hr.list_employees - Phụ trách: Lê Ngọc Hiển.
+-- Input: branch_id:string?; bảng nhan_vien, chi_nhanh. Output nhân viên theo contract.
+-- R2-R3; không ghi/transaction. Test branch NULL và manager nullable.

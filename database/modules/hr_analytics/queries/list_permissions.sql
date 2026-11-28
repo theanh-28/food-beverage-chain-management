@@ -1,1 +1,3 @@
--- PENDING | hr.list_permissions | Lê Ngọc Hiển | Quyền thao tác; R2,B02.
+-- PENDING - hr.list_permissions - Phụ trách: Lê Ngọc Hiển.
+-- Input: employee_id:string; bảng nhan_vien_quyen. Output employee_id, permission.
+-- R2,B02; không ghi. Đây là dependency cho Sales/Inventory.

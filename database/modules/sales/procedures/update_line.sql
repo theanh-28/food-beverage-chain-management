@@ -1,1 +1,4 @@
--- PENDING | sales.update_line | Hoàng Hoài Nam | Sửa dòng đơn, bảo toàn sau thanh toán; B11.
+-- PENDING - sales.update_line - Phụ trách: Hoàng Hoài Nam.
+-- Input: order_id:string, line_no:integer, quantity:integer?, note:string?.
+-- Bảng: dong_don, don_hang; B06,B11. Transaction có; output dòng sau cập nhật.
+-- Chỉ thay trường contract và từ chối đơn đã thanh toán; test quantity không hợp lệ.

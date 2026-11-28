@@ -1,7 +1,38 @@
 # Phân công SQL - Sales
 
-**Phụ trách:** Hoàng Hoài Nam. **Nhánh:** `feat/sql-sales`. Phạm vi là `DON_HANG`, `DONG_DON` và 10 operation `sales.*` trong Registry.
+**Phụ trách:** Hoàng Hoài Nam. **Nhánh:** `feat/sql-sales`. **Phạm vi:** `DON_HANG`, `DONG_DON`, 10 operation `sales.*`. Đặc tả input/output chính thức nằm tại [SQL_CONTRACTS.md](../SQL_CONTRACTS.md); không tự đổi Registry hoặc schema foundation.
 
-Đặt query trong `database/modules/sales/queries/`, View/Function/Procedure/Trigger/Test trong thư mục tương ứng. Triển khai danh sách/chi tiết đơn; tạo nháp; thêm/sửa/xóa dòng; topping; giảm giá; xác nhận; thanh toán; đổi trạng thái. Bao phủ R6-R10 và B02, B05-B11: số phục vụ, giá chốt, tổng/giảm suy diễn, thanh toán một lần và bảo toàn sau thanh toán.
+## Mục tiêu và phụ thuộc
 
-HR cung cấp quyền bán hàng và phân công; Inventory cung cấp danh mục/công thức; Analytics đọc doanh thu đơn đã thanh toán. Dùng JOIN, View, Function/Procedure, Trigger, Transaction/locking khi phù hợp; không tự giữ kho/chặn bán. Kiểm thử topping sai cha, thiếu món chính, thanh toán trùng, trạng thái sai và sửa sau thanh toán. Mỗi operation cần contract, SQL, test và PR; không push trực tiếp `main`.
+Triển khai luồng đơn nháp, dòng món/topping, giảm giá, xác nhận, thanh toán và trạng thái theo R6-R10, B02, B05-B11. HR phải cung cấp object kiểm tra quyền bán hàng/phân công; Inventory cung cấp danh mục sản phẩm/công thức; Analytics chỉ đọc kết quả đơn đã thanh toán. Không tự giữ kho hoặc chặn bán theo tồn (B13).
+
+| Operation | Skeleton | Công việc và nghiệm thu |
+|---|---|---|
+| `sales.list_orders` | `database/modules/sales/queries/list_orders.sql` | Danh sách có filter NULL; trả đúng header contract. |
+| `sales.order_detail` | `queries/order_detail.sql` | Header, thanh toán, dòng món/topping cùng đơn. |
+| `sales.create_draft` | `procedures/create_draft.sql` | Sinh/lưu đơn nháp, số phục vụ, kiểm quyền/phân công. |
+| `sales.add_line` | `procedures/add_line.sql` | Món chính/topping đúng cha, mỗi ly đồ uống số lượng 1. |
+| `sales.update_line` | `procedures/update_line.sql` | Chỉ sửa trạng thái cho phép; giữ lịch sử sau thanh toán. |
+| `sales.delete_line` | `procedures/delete_line.sql` | Quy tắc dòng cha-topping đã thống nhất với leader. |
+| `sales.update_order` | `procedures/update_order.sql` | Khách/giảm giá theo B08-B09; không sửa sau thanh toán. |
+| `sales.confirm_order` | `procedures/confirm_order.sql` | Có món chính, chốt giá, trả tổng do SQL tính. |
+| `sales.pay_order` | `procedures/pay_order.sql` | Một lần thanh toán, đúng trạng thái, xử lý cạnh tranh. |
+| `sales.change_status` | `procedures/change_status.sql` | Chỉ các chuyển trạng thái B10; hoàn tất phải đã thanh toán. |
+
+## Object, kỹ thuật và thứ tự đề xuất
+
+1. Thống nhất View/function kiểm tra HR và contract JSON với leader.
+2. Viết query đọc, sau đó procedure dòng đơn và object tính tiền/giảm giá.
+3. Viết transaction xác nhận/thanh toán; dùng locking/isolation phù hợp để chống thanh toán trùng.
+4. Bổ sung Trigger/Function/View chỉ khi cần bảo toàn B06-B11; DDL đưa vào migration mới đã review, không vào runtime SQL.
+
+Vận dụng JOIN, GROUP BY, subquery/CTE, View, Function/Procedure, Trigger, Transaction và locking khi thật sự phục vụ yêu cầu. Không dùng kỹ thuật chỉ để đủ danh sách.
+
+## Test bắt buộc và bàn giao
+
+- Topping sai đơn/sai cha, topping nhiều cấp, ly đồ uống có số lượng khác 1.
+- Xác nhận đơn không có món chính; giảm phần trăm/số tiền biên; giá chốt không đổi sau đổi giá.
+- Thanh toán sai trạng thái, thanh toán trùng đồng thời, hủy/chuyển trạng thái sai, sửa/xóa sau thanh toán.
+- Quyền hoặc phân công không bao phủ thời điểm giao dịch.
+
+Mỗi PR từ `feat/sql-sales` phải có SQL, migration DDL (nếu có), test module, cập nhật contract/Registry và mô tả dependency. Không push `main`, không đánh dấu `IMPLEMENTED` khi chỉ có skeleton.

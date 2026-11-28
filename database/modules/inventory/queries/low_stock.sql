@@ -1,1 +1,3 @@
--- PENDING | inventory.low_stock | Lê Nguyễn Trung Kiên | Cảnh báo dưới ngưỡng; R15.
+-- PENDING - inventory.low_stock - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: branch_id:string?; dùng cùng công thức với list_stock, bảng ton và dữ liệu suy diễn.
+-- Output các dòng dưới ngưỡng; R15,B13; không ghi. Test không lệch list_stock.

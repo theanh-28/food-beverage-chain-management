@@ -1,1 +1,3 @@
--- PENDING | inventory.save_supplier | Lê Nguyễn Trung Kiên | Thêm/sửa nhà cung cấp; R13.
+-- PENDING - inventory.save_supplier - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: supplier:json; bảng nha_cung_cap. R13,B11; transaction có.
+-- Output supplier đã lưu; ngừng dùng thay xóa khi đã có phiếu. Test nullable contact.

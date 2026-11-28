@@ -1,1 +1,4 @@
--- PENDING | sales.order_detail | Hoàng Hoài Nam | Chi tiết đơn/dòng/topping; R7-R10, B06-B11.
+-- PENDING - sales.order_detail - Phụ trách: Hoàng Hoài Nam.
+-- Input: order_id:string. Bảng: don_hang, dong_don, san_pham.
+-- Output: header, khách, giảm giá, thanh toán và dòng món/topping cùng đơn.
+-- R6-R10, B06-B11; không ghi/không transaction. Test topping không lẫn giữa các đơn.

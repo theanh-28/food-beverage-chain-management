@@ -1,1 +1,3 @@
--- PENDING | hr.save_employee | Lê Ngọc Hiển | Thêm/sửa nhân viên; B02-B03.
+-- PENDING - hr.save_employee - Phụ trách: Lê Ngọc Hiển.
+-- Input: employee:json theo SQL_CONTRACTS; bảng nhan_vien. R2-R3,B02-B05.
+-- Transaction có; output employee. Không self-manager/cycle; test lương và branch FK.

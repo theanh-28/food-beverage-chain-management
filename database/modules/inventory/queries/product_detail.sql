@@ -1,1 +1,3 @@
--- PENDING | inventory.product_detail | Lê Nguyễn Trung Kiên | Chi tiết sản phẩm/công thức; R5,R12.
+-- PENDING - inventory.product_detail - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: product_id:string; bảng san_pham, cong_thuc, nguyen_lieu.
+-- Output product và các dòng công thức; R5,R12,B07; không ghi. Test mã không tồn tại.

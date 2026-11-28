@@ -1,1 +1,4 @@
--- PENDING | inventory.create_receipt | Lê Nguyễn Trung Kiên | Phiếu nhiều dòng; Transaction, quyền HR, B02,B12.
+-- PENDING - inventory.create_receipt - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: receipt:json, lines:array ingredient_id/quantity/unit_price; bảng phieu_nhap, chi_tiet_nhap.
+-- R13-R14,B02,B05,B12; transaction có; phụ thuộc quyền/phân công HR.
+-- Output receipt_id,line_count; test atomic, rỗng, trùng nguyên liệu và quyền sai.

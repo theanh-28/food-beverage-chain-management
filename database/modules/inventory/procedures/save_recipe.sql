@@ -1,1 +1,4 @@
--- PENDING | inventory.save_recipe | Lê Nguyễn Trung Kiên | Công thức nhiều dòng; R12, B07,B13.
+-- PENDING - inventory.save_recipe - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: product_id:string, lines:array ingredient_id/quantity; bảng cong_thuc.
+-- R12,B05,B07,B13; transaction có; output line_count. Cần leader chốt replace hay diff.
+-- Test rỗng, định lượng âm, nguyên liệu trùng và công thức đã dùng.

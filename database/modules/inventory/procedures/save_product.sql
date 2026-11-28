@@ -1,1 +1,3 @@
--- PENDING | inventory.save_product | Lê Nguyễn Trung Kiên | Thêm/sửa sản phẩm; bảo toàn lịch sử cần SQL.
+-- PENDING - inventory.save_product - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: product:json theo SQL_CONTRACTS; bảng san_pham. R5,B05,B11,B13.
+-- Transaction có; output product đã lưu. Không hồi tố sản phẩm đã dùng; test giá/status.

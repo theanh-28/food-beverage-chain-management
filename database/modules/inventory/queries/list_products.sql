@@ -1,1 +1,3 @@
--- PENDING | inventory.list_products | Lê Nguyễn Trung Kiên | Danh sách sản phẩm; R5.
+-- PENDING - inventory.list_products - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: status:string?; bảng san_pham. Output product_id, name, size, type, price, status.
+-- R5,B05; không ghi/transaction. Test filter NULL và giá không âm.

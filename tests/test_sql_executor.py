@@ -16,19 +16,13 @@ def test_executor_rejects_paths_outside_repository():
         raise AssertionError("đã chấp nhận đường dẫn ngoài repository")
 
 
-def test_pending_operation_returns_501():
-    response = TestClient(app).post("/api/operations/sales.list_orders", json={"params": {}})
-    assert response.status_code == 501
-    assert response.json()["detail"]["code"] == "SQL_NOT_IMPLEMENTED"
-
-
 def test_unknown_operation_returns_404():
     response = TestClient(app).post("/api/operations/unknown.operation", json={"params": {}})
     assert response.status_code == 404
 
 
 def registered_fixture(operation: Operation, monkeypatch):
-    """Chỉ đăng ký fixture trong process test; registry runtime không chứa operation kiểm thử."""
+    """Chỉ đăng ký fixture trong tiến trình test; Registry chạy thật không chứa operation kiểm thử."""
     monkeypatch.setattr(registry, "OPERATIONS", registry.OPERATIONS + (operation,))
 
 

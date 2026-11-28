@@ -18,7 +18,7 @@ Giao diện: http://localhost:8000. Swagger: http://localhost:8000/docs. Postgre
 Python chuẩn là 3.12, được ghim tại `.python-version`. Cài [uv](https://docs.astral.sh/uv/), sau đó chạy:
 
 ```powershell
-uv sync --extra dev
+uv sync --locked --extra dev
 docker compose up -d db
 $env:DATABASE_URL = "postgresql://fnb:fnb_dev_password@localhost:5432/fnb_chain"
 uv run python scripts/migrate.py

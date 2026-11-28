@@ -1,1 +1,3 @@
--- PENDING | inventory.receipt_detail | Lê Nguyễn Trung Kiên | Chi tiết phiếu nhập; R14.
+-- PENDING - inventory.receipt_detail - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: receipt_id:string; bảng phieu_nhap, chi_tiet_nhap, nguyen_lieu.
+-- Output header và ingredient/quantity/unit_price; R13-R14,B12; không ghi.

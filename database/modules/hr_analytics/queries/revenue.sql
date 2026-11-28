@@ -1,1 +1,3 @@
--- PENDING | analytics.revenue | Lê Ngọc Hiển | Doanh thu; dùng Sales đã thanh toán, R15.
+-- PENDING - analytics.revenue - Phụ trách: Lê Ngọc Hiển.
+-- Input: branch_id?, date_from/date_to:date, group_by:string. Dependency Sales đã thanh toán.
+-- Output period, branch/channel, revenue; R15; không ghi. Leader chốt allowed group_by.

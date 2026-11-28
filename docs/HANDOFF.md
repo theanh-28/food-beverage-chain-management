@@ -14,7 +14,7 @@ Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration idempotent/checksu
 
 `Copy-Item .env.example .env; docker compose up --build` khởi động giao diện tại `http://localhost:8000`, Swagger tại `/docs` và PostgreSQL tại `localhost:5432`. Chạy test bằng `docker compose exec app pytest -q`, lint bằng `docker compose exec app ruff check .`, và migration bằng `docker compose exec app python scripts/migrate.py`.
 
-## Verification record
+## Kết quả kiểm chứng
 
 Xác minh Docker gần nhất: image Python 3.12 chạy `uv sync --locked --extra dev`, `pytest -q` có **21 passed** và `ruff check .` passed. PostgreSQL 17 và FastAPI khởi động thành công; `/ready` xác nhận 13 bảng nghiệp vụ, metadata có 38 operation nghiệp vụ PENDING và `/api/system/schema` dùng SQL metadata đã đăng ký. Migration chạy lại idempotent, checksum không đổi và không reset dữ liệu. Không test SQL nghiệp vụ nào được đánh dấu passed.
 
@@ -24,4 +24,4 @@ Bắt đầu từ `docs/tasks/SALES.md`, `docs/tasks/INVENTORY.md` hoặc `docs/
 
 ## Trạng thái GitHub
 
-Repository: `https://github.com/theanh-28/food-beverage-chain-management.git`. PR #1 đã được merge vào `main` và nhánh review đã được xóa. Commit và remote SHA hiện hành được ghi trong thông điệp bàn giao sau lần cập nhật này.
+Kho mã nguồn: `https://github.com/theanh-28/food-beverage-chain-management.git`. PR #1 đã được merge vào `main` và nhánh review đã được xóa. Commit và remote SHA hiện hành được ghi trong thông điệp bàn giao sau lần cập nhật này.

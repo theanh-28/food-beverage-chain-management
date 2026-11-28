@@ -1,1 +1,5 @@
--- PENDING | sales.create_draft | Hoàng Hoài Nam | Tạo đơn nháp; Transaction và quyền/phân công HR cần kiểm chứng.
+-- PENDING - sales.create_draft - Phụ trách: Hoàng Hoài Nam.
+-- Input: branch_id, employee_id, sales_channel:string; customer:json nullable.
+-- Bảng: don_hang; phụ thuộc object quyền/phân công HR. R6,B02,B09.
+-- Transaction có: sinh mã/số phục vụ và lưu nháp; output order_id, service_no, trạng thái.
+-- Cần leader chốt quy tắc sinh mã; test thiếu quyền, giao hàng thiếu khách và số phục vụ trùng.

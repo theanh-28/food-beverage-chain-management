@@ -1,1 +1,3 @@
--- PENDING | inventory.update_threshold | Lê Nguyễn Trung Kiên | Cập nhật ngưỡng tồn; R15.
+-- PENDING - inventory.update_threshold - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: branch_id, ingredient_id:string, minimum_threshold:decimal; bảng ton.
+-- R15,B05; transaction có; output cặp tồn/ngưỡng. Test ngưỡng âm và FK.

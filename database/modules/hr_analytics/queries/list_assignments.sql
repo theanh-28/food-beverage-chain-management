@@ -1,1 +1,3 @@
--- PENDING | hr.list_assignments | Lê Ngọc Hiển | Danh sách phân công; R4.
+-- PENDING - hr.list_assignments - Phụ trách: Lê Ngọc Hiển.
+-- Input: employee_id?, branch_id?:string, work_date?:date; bảng phan_cong.
+-- Output assignment theo contract; R4,B04; không ghi. Test các filter NULL.

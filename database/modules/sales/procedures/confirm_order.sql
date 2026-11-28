@@ -1,1 +1,4 @@
--- PENDING | sales.confirm_order | Hoàng Hoài Nam | Xác nhận món chính, giá chốt và quyền; Transaction cần thống nhất.
+-- PENDING - sales.confirm_order - Phụ trách: Hoàng Hoài Nam.
+-- Input: order_id, employee_id:string. Bảng: don_hang, dong_don, san_pham; phụ thuộc HR.
+-- R7,R9,R10,B02,B06,B11; transaction có, chốt giá và kiểm ít nhất một món chính.
+-- Output trạng thái và tổng SQL; test thiếu món chính, quyền/phân công sai, đổi giá sau xác nhận.

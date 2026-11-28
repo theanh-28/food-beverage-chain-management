@@ -1,1 +1,3 @@
--- PENDING | hr.save_assignment | Lê Ngọc Hiển | Ca làm, chồng lấn; B04.
+-- PENDING - hr.save_assignment - Phụ trách: Lê Ngọc Hiển.
+-- Input: assignment:json; bảng phan_cong. R4,B02,B04; transaction có.
+-- Output assignment đã lưu; không chồng ca, end > start. Leader chốt sinh assignment_no.

@@ -1,1 +1,4 @@
--- PENDING | sales.delete_line | Hoàng Hoài Nam | Xóa dòng đơn theo trạng thái; B06, B11.
+-- PENDING - sales.delete_line - Phụ trách: Hoàng Hoài Nam.
+-- Input: order_id:string, line_no:integer. Bảng: dong_don, don_hang; B06,B11.
+-- Transaction có; output deleted:boolean. Không xóa sau thanh toán.
+-- Cần leader chốt xử lý dòng cha còn topping; test dòng không tồn tại và liên kết cha.

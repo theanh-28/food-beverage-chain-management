@@ -1,1 +1,4 @@
--- PENDING | analytics.dashboard | Lê Ngọc Hiển | Tổng quan từ dữ liệu chính thức; R15.
+-- PENDING - analytics.dashboard - Phụ trách: Lê Ngọc Hiển.
+-- Input: branch_id?:string, date_from/date_to?:date. Dependency Sales và Inventory.
+-- Output revenue, order_count, low_stock_count, top_product; R15; không ghi.
+-- Leader chốt shape card; không tự tính lại quy ước module khác.

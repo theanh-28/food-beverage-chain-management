@@ -1,9 +1,27 @@
-# Đặc tả cơ sở dữ liệu
+# Đặc tả database foundation
 
-Lưu ý migration: `001`-`003` là lịch sử có checksum, không chỉnh sửa. Khóa ngoại vòng `chi_nhanh`/`nhan_vien` dùng `DEFERRABLE`; tiền và định lượng dùng `numeric`, còn tổng tiền/tồn là giá trị suy diễn không lưu. Ngày nghiệp vụ cho số phục vụ dùng `Asia/Ho_Chi_Minh`.
+Ba migration `001`-`003` là lịch sử có SHA-256; không sửa byte, comment hay line ending. `.gitattributes` giữ LF cho migration. Tên vật lý là lowercase snake_case, ví dụ `CHI_NHANH → chi_nhanh`, `MaCN → ma_cn`; đối chiếu đầy đủ tại mục 3.3 của PDF.
 
-Physical identifiers are lowercase snake_case mappings of the report identifiers: `CHI_NHANH→chi_nhanh`, `NHAN_VIEN→nhan_vien`, `NHAN_VIEN_QUYEN→nhan_vien_quyen`, `PHAN_CONG→phan_cong`, `NHA_CUNG_CAP→nha_cung_cap`, `PHIEU_NHAP→phieu_nhap`, `CHI_TIET_NHAP→chi_tiet_nhap`, `NGUYEN_LIEU→nguyen_lieu`, `SAN_PHAM→san_pham`, `CONG_THUC→cong_thuc`, `TON→ton`, `DON_HANG→don_hang`, `DONG_DON→dong_don`. Attributes map similarly (`MaCN→ma_cn`, `ThoiDiemTao→thoi_diem_tao`).
+## 13 bảng và khóa
 
-The migration defines the report's PKs, candidate keys, FKs and single-row CHECKs. Money uses `numeric(14,2)`, quantity/recipe/stock threshold `numeric(14,3)`, timestamps `timestamptz`, dates `date`, and schedule times `time`. Status code values are constrained in DDL. `don_hang` service number is unique by branch and Bangkok calendar date. The mandatory CHI_NHANH/NHAN_VIEN cycle uses initially deferred foreign keys, so its two related records must be inserted in one transaction.
+| Báo cáo | Bảng | PK | Điểm cần lưu ý |
+|---|---|---|---|
+| CHI_NHANH | `chi_nhanh` | `ma_cn` | `ma_nv_phu_trach` UNIQUE, FK deferred tới nhân viên. |
+| NHAN_VIEN | `nhan_vien` | `ma_nv` | FK branch và tự tham chiếu manager. |
+| NHAN_VIEN_QUYEN | `nhan_vien_quyen` | `(ma_nv, quyen_thao_tac)` | Quyền vẫn là dữ liệu nghiệp vụ. |
+| PHAN_CONG | `phan_cong` | `(ma_nv, so_pc)` | Ca theo nhân viên. |
+| NHA_CUNG_CAP | `nha_cung_cap` | `ma_ncc` | Danh mục NCC. |
+| PHIEU_NHAP | `phieu_nhap` | `so_phieu` | FK NCC, branch, nhân viên nhận. |
+| CHI_TIET_NHAP | `chi_tiet_nhap` | `(so_phieu, ma_nl)` | Một nguyên liệu một lần/phiếu. |
+| NGUYEN_LIEU | `nguyen_lieu` | `ma_nl` | Đơn vị cơ sở. |
+| SAN_PHAM | `san_pham` | `ma_sp` | Giá hiện hành toàn chuỗi. |
+| CONG_THUC | `cong_thuc` | `(ma_sp, ma_nl)` | Định lượng dương. |
+| TON | `ton` | `(ma_cn, ma_nl)` | Chỉ lưu ngưỡng; lượng tồn suy diễn. |
+| DON_HANG | `don_hang` | `ma_don` | số phục vụ unique theo branch/ngày `Asia/Ho_Chi_Minh`. |
+| DONG_DON | `dong_don` | `(ma_don, so_dong)` | FK ghép dòng cha topping cùng đơn. |
 
-Derived values (totals, actual discount, stock) are not stored. Topping parent type, staffing coverage, management cycles, payment state transitions and historical immutability are intentionally module business constraints.
+## Quy ước vật lý
+
+Tiền dùng `numeric(14,2)`; định lượng/ngưỡng dùng `numeric(14,3)`; ngày `date`; thời gian ca `time`; thời điểm giao dịch `timestamptz`. Không dùng `float` cho tiền. Không lưu tiền hàng, tiền giảm thực tế, tiền phải trả, thành tiền nhập hoặc lượng tồn vì là giá trị suy diễn.
+
+`chi_nhanh` và `nhan_vien` tham chiếu vòng, nên khởi tạo branch và employee phụ trách trong cùng transaction; Foreign Key được kiểm tra khi commit. Các ràng buộc như cycle quản lý, ca chồng, cha topping đúng loại, bảo toàn sau thanh toán và công thức đã dùng thuộc SQL module, không phải foundation.

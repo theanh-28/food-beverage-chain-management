@@ -1,1 +1,3 @@
--- PENDING | analytics.top_products | Lê Ngọc Hiển | Sản phẩm bán chạy; R15.
+-- PENDING - analytics.top_products - Phụ trách: Lê Ngọc Hiển.
+-- Input: branch_id?:string, date_from/date_to?:date; dependency đơn đã thanh toán.
+-- Output product, quantity_sold, merchandise_amount, rank?; R15; không ghi. Test trước giảm.

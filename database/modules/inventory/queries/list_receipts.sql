@@ -1,1 +1,3 @@
--- PENDING | inventory.list_receipts | Lê Nguyễn Trung Kiên | Danh sách phiếu nhập; R13.
+-- PENDING - inventory.list_receipts - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: branch_id:string?, date_from/date_to:date?; bảng phieu_nhap.
+-- Output header phiếu; R13,B02; không ghi. Test filter branch/date NULL.

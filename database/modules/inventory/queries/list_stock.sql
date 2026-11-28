@@ -1,1 +1,4 @@
--- PENDING | inventory.list_stock | Lê Nguyễn Trung Kiên | Tồn suy diễn; R15,B13.
+-- PENDING - inventory.list_stock - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: branch_id:string?; nhập từ chi_tiet_nhap, tiêu hao đơn hoàn tất/công thức.
+-- Output received, consumed, remaining, threshold, below_threshold; R15,B07,B13; không ghi.
+-- Dependency Sales; test topping và không lưu lượng tồn.

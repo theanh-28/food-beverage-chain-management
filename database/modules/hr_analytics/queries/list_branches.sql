@@ -1,1 +1,3 @@
--- PENDING | hr.list_branches | Lê Ngọc Hiển | Danh sách chi nhánh; R1.
+-- PENDING - hr.list_branches - Phụ trách: Lê Ngọc Hiển.
+-- Input: status:string?; bảng chi_nhanh, nhan_vien. Output branch và manager; R1.
+-- Không ghi/transaction. Test filter NULL và manager UNIQUE.

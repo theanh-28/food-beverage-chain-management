@@ -1,1 +1,4 @@
--- PENDING | hr.save_branch | Lê Ngọc Hiển | Chi nhánh/người phụ trách; FK vòng deferred, R1,B02.
+-- PENDING - hr.save_branch - Phụ trách: Lê Ngọc Hiển.
+-- Input: branch:json theo SQL_CONTRACTS; bảng chi_nhanh, nhan_vien.
+-- R1,B02; transaction có. FK vòng deferred cần tạo branch-manager cùng transaction.
+-- Output branch; test manager sai branch và commit FK không hợp lệ.

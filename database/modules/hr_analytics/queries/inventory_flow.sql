@@ -1,1 +1,4 @@
--- PENDING | analytics.inventory_flow | Lê Ngọc Hiển | Nhập/tiêu hao/tồn; Sales+Inventory, R15.
+-- PENDING - analytics.inventory_flow - Phụ trách: Lê Ngọc Hiển.
+-- Input: branch_id?:string, date_from/date_to?:date; dependency Sales/Inventory.
+-- Output ingredient, received, consumed, remaining, unit; R15,B07,B13; không ghi.
+-- Test topping tiêu hao và chỉ đơn hoàn tất.

@@ -1,1 +1,3 @@
--- PENDING | inventory.list_suppliers | Lê Nguyễn Trung Kiên | Danh sách nhà cung cấp; R13.
+-- PENDING - inventory.list_suppliers - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: status:string?; bảng nha_cung_cap. Output thông tin NCC theo contract; R13.
+-- Không ghi/transaction; test filter NULL và status.

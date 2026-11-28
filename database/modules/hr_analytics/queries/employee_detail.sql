@@ -1,1 +1,3 @@
--- PENDING | hr.employee_detail | Lê Ngọc Hiển | Chi tiết nhân viên/cấp trên; R2-R3.
+-- PENDING - hr.employee_detail - Phụ trách: Lê Ngọc Hiển.
+-- Input: employee_id:string; bảng nhan_vien, chi_nhanh, nhan_vien_quyen.
+-- Output employee, manager, branch, permissions; R2-R3; không ghi. Test mã không tồn tại.

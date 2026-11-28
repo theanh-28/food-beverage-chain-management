@@ -1,1 +1,3 @@
--- PENDING | inventory.list_ingredients | Lê Nguyễn Trung Kiên | Danh sách nguyên liệu; R11.
+-- PENDING - inventory.list_ingredients - Phụ trách: Lê Nguyễn Trung Kiên.
+-- Input: status:string?; bảng nguyen_lieu. Output mã, tên, đơn vị, bảo quản, trạng thái.
+-- R11; không ghi/transaction. Test filter NULL và mã/đơn vị string.
