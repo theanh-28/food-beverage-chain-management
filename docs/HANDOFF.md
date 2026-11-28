@@ -1,4 +1,6 @@
-# Handoff
+# Bàn giao nền tảng MVP
+
+Trạng thái bàn giao: **MVP_FOUNDATION_READY** và **SQL_PENDING**. Không phải `PROJECT_COMPLETED`.
 
 ## Result
 

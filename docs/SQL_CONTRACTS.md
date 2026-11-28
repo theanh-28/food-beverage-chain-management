@@ -1,5 +1,7 @@
 # Hợp đồng SQL
 
+Nguồn đặc tả thực thi duy nhất là `app/db/registry.py`: mỗi trong 38 operation nghiệp vụ có `ParamSpec` (tên, kiểu, bắt buộc, nullable/default), loại operation, chủ sở hữu và đường dẫn file. Trang **Trạng thái SQL** đọc cùng metadata này để sinh form chung, nhờ đó frontend, API và contract không dùng tên tham số khác nhau. Cột kết quả, transaction contract, R/B và tiêu chí nghiệm thu theo từng operation nằm tại các file phân công trong `docs/tasks/`; thành viên phải bổ sung chúng trước khi chuyển operation từ `PENDING` sang `IMPLEMENTED`.
+
 API thống nhất: `POST /api/operations/{operation_id}` nhận `{"params": {...}}`. GET chỉ dành cho query kỹ thuật được registry đánh dấu `allow_get`; không operation ghi nào được gọi bằng GET. Kết quả thành công là `{"operation": "...", "rows": [...]}`. `PENDING` trả 501, ID không tồn tại trả 404, sai method trả 405, file/object sai trả 500 và database không sẵn sàng trả 503. SQL dùng named parameter Psycopg; transaction `có` phải do module định nghĩa, kiểm thử và ghi rõ trong file.
 
 | Operation | Module / phụ trách | R/B | File / kiểu | Input → Output | Nghiệm thu / transaction |

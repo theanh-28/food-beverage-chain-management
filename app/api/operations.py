@@ -32,15 +32,19 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         raise HTTPException(501, {"code": "SQL_NOT_IMPLEMENTED", "message": "Nghiệp vụ SQL đang chờ thành viên triển khai.", "operation": operation_id})
     if settings.app_mode == "preview":
         raise HTTPException(501, {"code": "PREVIEW_SQL_DISABLED", "message": "Preview Mode không thực thi SQL hoặc thao tác ghi.", "operation": operation_id})
-    missing = [name for name in operation.required_params if name not in params or params[name] is None]
+    supplied = dict(params)
+    for spec in operation.params:
+        if spec.name not in supplied and spec.default is not None:
+            supplied[spec.name] = spec.default
+    missing = [name for name in operation.required_params if name not in supplied or supplied[name] is None]
     if missing:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Thiếu tham số bắt buộc.", "fields": missing})
-    unknown = set(params) - {spec.name for spec in operation.params}
+    unknown = set(supplied) - {spec.name for spec in operation.params}
     if unknown:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Có tham số không thuộc contract.", "fields": sorted(unknown)})
-    adapted = dict(params)
+    adapted = dict(supplied)
     for spec in operation.params:
-        value = params.get(spec.name)
+        value = supplied.get(spec.name)
         if value is None:
             if spec.required and not spec.nullable:
                 raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"{spec.name} không được NULL.", "fields": [spec.name]})
@@ -51,6 +55,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         try:
             if spec.type == "decimal":
                 adapted[spec.name] = Decimal(str(value))
+                if not adapted[spec.name].is_finite():
+                    raise ValueError("decimal phải hữu hạn")
             elif spec.type == "date":
                 adapted[spec.name] = date.fromisoformat(value)
             elif spec.type == "time":

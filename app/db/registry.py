@@ -13,6 +13,7 @@ class ParamSpec:
     type: Literal["string", "integer", "decimal", "boolean", "date", "time", "timestamp", "json", "lines"]
     required: bool = False
     nullable: bool = False
+    default: object | None = None
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ class Operation:
 
 
 PARAMS: dict[str, tuple[ParamSpec, ...]] = {
-    "sales.list_orders": (ParamSpec("branch_id", "string"), ParamSpec("date_from", "date"), ParamSpec("date_to", "date"), ParamSpec("status", "string")),
+    "sales.list_orders": (ParamSpec("branch_id", "string", default=None), ParamSpec("date_from", "date", default=None), ParamSpec("date_to", "date", default=None), ParamSpec("status", "string", default=None)),
     "sales.order_detail": (ParamSpec("order_id", "string", True),),
     "sales.create_draft": (ParamSpec("branch_id", "string", True), ParamSpec("employee_id", "string", True), ParamSpec("sales_channel", "string", True), ParamSpec("customer", "json")),
     "sales.add_line": (ParamSpec("order_id", "string", True), ParamSpec("product_id", "string", True), ParamSpec("quantity", "integer", True), ParamSpec("parent_line", "integer"), ParamSpec("note", "string")),

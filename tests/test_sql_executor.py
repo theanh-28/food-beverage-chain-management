@@ -62,3 +62,8 @@ def test_decimal_date_and_jsonb_adaptation(database_url):
 def test_invalid_typed_parameter_is_rejected(database_url):
     response = TestClient(app).post("/api/operations/system.typed_params", json={"params": {"amount": "bad", "day": "2026-11-28", "payload": {}}})
     assert response.status_code == 422
+
+
+def test_non_finite_decimal_is_rejected(database_url):
+    response = TestClient(app).post("/api/operations/system.typed_params", json={"params": {"amount": "NaN", "day": "2026-11-28", "payload": {}}})
+    assert response.status_code == 422
