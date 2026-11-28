@@ -1,0 +1,1 @@
+-- PENDING | inventory.create_receipt | Lê Nguyễn Trung Kiên | Phiếu nhiều dòng; Transaction, quyền HR, B02,B12.

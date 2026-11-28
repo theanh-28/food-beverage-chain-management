@@ -1,0 +1,1 @@
+-- PENDING | hr.save_permissions | Lê Ngọc Hiển | Cập nhật quyền; Sales/Inventory phụ thuộc.

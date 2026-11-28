@@ -1,0 +1,1 @@
+-- PENDING | hr.list_assignments | Lê Ngọc Hiển | Danh sách phân công; R4.

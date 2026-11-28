@@ -1,0 +1,1 @@
+-- PENDING | sales.confirm_order | Hoàng Hoài Nam | Xác nhận món chính, giá chốt và quyền; Transaction cần thống nhất.

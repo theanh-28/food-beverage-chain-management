@@ -1,7 +1,7 @@
-## Change
+## Nghiệp vụ và R/B
 
-## Requirement / business rule
+## File SQL, contract và test
 
-## SQL files and tests
+## Ảnh hưởng module khác / thay đổi schema
 
-## Cross-module impact / schema change
+## Kết quả kiểm thử

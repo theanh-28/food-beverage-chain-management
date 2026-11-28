@@ -1,0 +1,1 @@
+-- PENDING | hr.list_permissions | Lê Ngọc Hiển | Quyền thao tác; R2,B02.

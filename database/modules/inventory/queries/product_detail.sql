@@ -1,0 +1,1 @@
+-- PENDING | inventory.product_detail | Lê Nguyễn Trung Kiên | Chi tiết sản phẩm/công thức; R5,R12.

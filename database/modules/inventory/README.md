@@ -1,3 +1,3 @@
-# Inventory module
+# Module Inventory
 
-SQL_PENDING. See `docs/tasks/INVENTORY.md` and `docs/SQL_CONTRACTS.md`.
+SQL nghiệp vụ đang PENDING. Xem `docs/tasks/INVENTORY.md`, Registry và skeleton; không đưa SQL chưa hoàn chỉnh vào migration.

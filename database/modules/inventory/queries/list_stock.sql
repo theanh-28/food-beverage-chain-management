@@ -1,0 +1,1 @@
+-- PENDING | inventory.list_stock | Lê Nguyễn Trung Kiên | Tồn suy diễn; R15,B13.

@@ -1,3 +1,3 @@
-# HR & Analytics module
+# Module HR & Analytics
 
-SQL_PENDING. See `docs/tasks/HR_ANALYTICS.md` and `docs/SQL_CONTRACTS.md`.
+SQL nghiệp vụ đang PENDING. Xem `docs/tasks/HR_ANALYTICS.md`, Registry và skeleton; cung cấp contract quyền/phân công trước khi Sales/Inventory tích hợp.

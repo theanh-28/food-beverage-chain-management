@@ -2,6 +2,10 @@
 
 Trạng thái bàn giao: **MVP_FOUNDATION_READY** và **SQL_PENDING**. Không phải `PROJECT_COMPLETED`.
 
+## Điều tra checksum 003
+
+Git blob dùng LF có SHA-256 `adfa9d39263619c259e5ac3aca9cd0f651eb841a5eca86a2bff5137c6f99aae2`, trùng checksum PostgreSQL. Working tree Windows có CRLF và SHA-256 `c894e559bed129c804d86e42281fa022f0227db47d9ae3fc55d02dfdd898e8b3` do `core.autocrlf=true`; Docker copy CRLF nên runner báo mismatch. Migration không bị sửa trong Git. Không thay volume/checksum; cần dùng checkout LF hoặc normalize byte trước khi chạy trên volume cũ.
+
 ## Result
 
 Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration idempotent/checksum, FastAPI/Psycopg executor/registry, giao diện operation dùng chung, Preview Mode, Docker và CI. SQL nghiệp vụ vẫn PENDING; PDF gốc không được commit vì chứa dữ liệu cá nhân.

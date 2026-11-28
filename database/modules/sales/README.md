@@ -1,3 +1,3 @@
-# Sales module
+# Module Sales
 
-SQL_PENDING. See `docs/tasks/SALES.md` and `docs/SQL_CONTRACTS.md`. Create query/view/function/procedure/trigger/test files here; never execute an unfinished placeholder.
+SQL nghiệp vụ đang PENDING. Xem `docs/tasks/SALES.md`, Registry và skeleton. Không đánh dấu IMPLEMENTED khi file chỉ có comment.

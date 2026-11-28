@@ -1,0 +1,1 @@
+-- PENDING | hr.employee_detail | Lê Ngọc Hiển | Chi tiết nhân viên/cấp trên; R2-R3.

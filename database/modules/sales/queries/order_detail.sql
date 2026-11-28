@@ -1,0 +1,1 @@
+-- PENDING | sales.order_detail | Hoàng Hoài Nam | Chi tiết đơn/dòng/topping; R7-R10, B06-B11.

@@ -1,0 +1,1 @@
+-- PENDING | inventory.save_product | Lê Nguyễn Trung Kiên | Thêm/sửa sản phẩm; bảo toàn lịch sử cần SQL.

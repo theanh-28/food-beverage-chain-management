@@ -1,0 +1,1 @@
+-- PENDING | sales.create_draft | Hoàng Hoài Nam | Tạo đơn nháp; Transaction và quyền/phân công HR cần kiểm chứng.

@@ -1,0 +1,1 @@
+-- PENDING | inventory.low_stock | Lê Nguyễn Trung Kiên | Cảnh báo dưới ngưỡng; R15.
