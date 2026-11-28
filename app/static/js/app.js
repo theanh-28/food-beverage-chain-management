@@ -1,0 +1,1 @@
+fetch('/ready').then(r=>r.json()).then(d=>{const e=document.querySelector('#connection');e.textContent=d.status==='ready'?'PostgreSQL sẵn sàng':d.status;e.className='float-end badge text-bg-success'}).catch(()=>{const e=document.querySelector('#connection');e.textContent='Database chưa sẵn sàng';e.className='float-end badge text-bg-danger'});
