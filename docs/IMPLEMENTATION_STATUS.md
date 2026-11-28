@@ -1,3 +1,5 @@
-# Implementation status
+# Trạng thái triển khai
 
-`IMPLEMENTED`: foundation migrations, migration runner, technical schema metadata, FastAPI health/readiness, executor, operation registry, MVP UI, preview label, base tests and CI. `PENDING`: every listed business operation and its module tests. `TESTED` means automated evidence exists; `VERIFIED` means reviewed against PostgreSQL. `BLOCKED` means an external dependency is unavailable. Current project state: **MVP_FOUNDATION_READY after verification; SQL_PENDING by design**, never `PROJECT_COMPLETED`.
+`IMPLEMENTED`: schema foundation, migration runner/checksum, health/readiness, SQL executor/registry, `system.table_counts`, `system.echo`, giao diện MVP, Preview Mode, test nền tảng và CI. `PENDING`: toàn bộ operation SQL nghiệp vụ trong registry cùng test module tương ứng. `TESTED` nghĩa là có test tự động; `VERIFIED` nghĩa là đã đối chiếu PostgreSQL; `BLOCKED` là bị chặn bởi phụ thuộc ngoài.
+
+Trạng thái hiện tại là **MVP_FOUNDATION_READY** và **SQL_PENDING**, không phải `PROJECT_COMPLETED`.
