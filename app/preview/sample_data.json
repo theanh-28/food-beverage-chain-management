@@ -1,1 +1,3 @@
-{"branches":[{"ma_cn":"CN001","ten_cn":"Chi nhánh minh họa"}],"products":[{"ma_sp":"SP001","ten_mon":"Trà đào M","gia_ban":35000}],"notice":"Dữ liệu chỉ phục vụ xem giao diện."}
+{
+  "notice": "Preview Mode chỉ minh họa bố cục; không phải dữ liệu PostgreSQL và không mô phỏng nghiệp vụ."
+}

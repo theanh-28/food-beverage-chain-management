@@ -14,9 +14,9 @@ jobs:
       DATABASE_URL: postgresql://fnb:fnb_dev_password@localhost:5432/fnb_chain
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with: { python-version: '3.12' }
-      - run: pip install -e '.[dev]'
-      - run: python scripts/migrate.py
-      - run: ruff check .
-      - run: pytest -q
+      - run: uv sync --locked --extra dev
+      - run: uv run --locked python scripts/migrate.py
+      - run: uv run --locked ruff check .
+      - run: uv run --locked pytest -q

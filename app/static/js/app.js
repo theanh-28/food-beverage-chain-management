@@ -17,7 +17,7 @@ function clearResults(message = "Đang chờ kết quả từ API.") {
 
 function appendCell(row, value, header = false) {
   const cell = document.createElement(header ? "th" : "td");
-  cell.textContent = value == null ? "" : String(value);
+  cell.textContent = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   row.append(cell);
 }
 
@@ -78,7 +78,13 @@ document.querySelectorAll(".operation-form").forEach((form) => form.addEventList
   const button = form.querySelector("button");
   const originalLabel = button.textContent;
   let params;
-  try { params = formParams(form); } catch { showNotice("Trường JSON phải có định dạng hợp lệ.", "warning"); return; }
+  try {
+    params = formParams(form);
+  } catch (error) {
+    clearResults("Dữ liệu nhập không hợp lệ.");
+    showNotice(error.message || "Trường JSON phải có định dạng hợp lệ.", "warning");
+    return;
+  }
   button.disabled = true;
   button.textContent = "Đang gửi…";
   clearResults("Đang thực thi operation…");
@@ -99,7 +105,15 @@ checkReady();
 async function setupOperationPicker() {
   const picker = document.querySelector("#operation-picker");
   if (!picker) return;
-  const status = await fetch("/api/system/status").then((response) => response.json());
+  let status;
+  try {
+    const response = await fetch("/api/system/status");
+    if (!response.ok) throw new Error("Không tải được metadata operation.");
+    status = await response.json();
+  } catch (error) {
+    showNotice(error.message, "danger");
+    return;
+  }
   const form = document.querySelector("#generated-operation-form");
   const fields = document.querySelector("#generated-fields");
   picker.addEventListener("change", () => {
