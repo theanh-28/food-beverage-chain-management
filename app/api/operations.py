@@ -1,4 +1,6 @@
 import logging
+from datetime import date, datetime, time
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -6,6 +8,7 @@ from pydantic import BaseModel, Field
 from psycopg import Error as PsycopgError
 from psycopg.errors import CheckViolation, ForeignKeyViolation, NotNullViolation, RaiseException, UniqueViolation
 from psycopg.errors import OperationalError
+from psycopg.types.json import Jsonb
 
 from app.config import settings
 from app.db.executor import SqlConfigurationError, SqlExecutor
@@ -32,15 +35,34 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     missing = [name for name in operation.required_params if name not in params or params[name] is None]
     if missing:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Thiếu tham số bắt buộc.", "fields": missing})
+    unknown = set(params) - {spec.name for spec in operation.params}
+    if unknown:
+        raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Có tham số không thuộc contract.", "fields": sorted(unknown)})
+    adapted = dict(params)
     for spec in operation.params:
         value = params.get(spec.name)
         if value is None:
+            if spec.required and not spec.nullable:
+                raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"{spec.name} không được NULL.", "fields": [spec.name]})
             continue
         expected = {"string": str, "integer": int, "decimal": (int, float, str), "boolean": bool, "date": str, "time": str, "timestamp": str, "json": dict, "lines": list}[spec.type]
         if not isinstance(value, expected) or (spec.type == "integer" and isinstance(value, bool)):
             raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Tham số {spec.name} không đúng kiểu {spec.type}.", "fields": [spec.name]})
+        try:
+            if spec.type == "decimal":
+                adapted[spec.name] = Decimal(str(value))
+            elif spec.type == "date":
+                adapted[spec.name] = date.fromisoformat(value)
+            elif spec.type == "time":
+                adapted[spec.name] = time.fromisoformat(value)
+            elif spec.type == "timestamp":
+                adapted[spec.name] = datetime.fromisoformat(value)
+            elif spec.type in {"json", "lines"}:
+                adapted[spec.name] = Jsonb(value)
+        except (InvalidOperation, ValueError) as exc:
+            raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Giá trị {spec.name} không hợp lệ.", "fields": [spec.name]}) from exc
     try:
-        return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, params)}
+        return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, adapted)}
     except SqlConfigurationError as exc:
         logger.exception("Lỗi cấu hình operation %s", operation_id)
         raise HTTPException(500, {"code": "SQL_CONFIGURATION_ERROR", "message": "Cấu hình SQL operation không hợp lệ.", "operation": operation_id}) from exc

@@ -89,3 +89,27 @@ document.querySelectorAll(".operation-form").forEach((form) => form.addEventList
 }));
 
 checkReady();
+
+async function setupOperationPicker() {
+  const picker = document.querySelector("#operation-picker");
+  if (!picker) return;
+  const status = await fetch("/api/system/status").then((response) => response.json());
+  const form = document.querySelector("#generated-operation-form");
+  const fields = document.querySelector("#generated-fields");
+  picker.addEventListener("change", () => {
+    const operation = status.operations.find((item) => item.id === picker.value);
+    fields.replaceChildren();
+    if (!operation) { form.classList.add("d-none"); return; }
+    form.dataset.operation = operation.id;
+    operation.params.forEach((spec) => {
+      const wrapper = document.createElement("div"); wrapper.className = "col-md-4";
+      const label = document.createElement("label"); label.className = "form-label"; label.textContent = `${spec.name}${spec.required ? " *" : ""}`;
+      const input = document.createElement(spec.type === "json" || spec.type === "lines" ? "textarea" : "input");
+      input.className = "form-control"; input.name = spec.name; input.dataset.type = spec.type; input.required = spec.required; input.placeholder = spec.type;
+      wrapper.append(label, input); fields.append(wrapper);
+    });
+    form.classList.remove("d-none");
+  });
+}
+
+setupOperationPicker();

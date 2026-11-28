@@ -51,3 +51,14 @@ def test_comments_only_file_is_not_executable(database_url):
 def test_get_rejects_write_operation():
     response = TestClient(app).get("/api/operations/sales.create_draft")
     assert response.status_code == 405
+
+
+def test_decimal_date_and_jsonb_adaptation(database_url):
+    response = TestClient(app).post("/api/operations/system.typed_params", json={"params": {"amount": "12.50", "day": "2026-11-28", "payload": {"code": "000123"}}})
+    assert response.status_code == 200
+    assert response.json()["rows"][0]["payload"]["code"] == "000123"
+
+
+def test_invalid_typed_parameter_is_rejected(database_url):
+    response = TestClient(app).post("/api/operations/system.typed_params", json={"params": {"amount": "bad", "day": "2026-11-28", "payload": {}}})
+    assert response.status_code == 422

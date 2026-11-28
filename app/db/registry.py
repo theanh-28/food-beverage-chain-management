@@ -66,8 +66,9 @@ def pending(id: str, module: str, owner: str, path: str, method: str, descriptio
 
 OPERATIONS = (
     Operation("system.table_counts", "system", "Foundation", "database/technical/table_counts.sql", "/api/system/schema", "GET", "query", "IMPLEMENTED", "Đọc metadata 13 bảng nghiệp vụ.", (), True),
-    Operation("system.echo", "system", "Foundation", "database/technical/echo.sql", "/api/operations/system.echo", "POST", "query", "IMPLEMENTED", "Kiểm tra binding tham số và luồng API → PostgreSQL.", ("message",)),
-    Operation("system.block_comment_echo", "system", "Foundation", "database/technical/block_comment_echo.sql", "/api/operations/system.block_comment_echo", "POST", "query", "IMPLEMENTED", "Regression test block comment.", ("message",)),
+    Operation("system.echo", "system", "Foundation", "database/technical/echo.sql", "/api/operations/system.echo", "POST", "query", "IMPLEMENTED", "Kiểm tra binding tham số và luồng API → PostgreSQL.", ("message",), False, (ParamSpec("message", "string", True),)),
+    Operation("system.block_comment_echo", "system", "Foundation", "database/technical/block_comment_echo.sql", "/api/operations/system.block_comment_echo", "POST", "query", "IMPLEMENTED", "Regression test block comment.", ("message",), False, (ParamSpec("message", "string", True),)),
+    Operation("system.typed_params", "system", "Foundation", "database/technical/typed_params.sql", "/api/operations/system.typed_params", "POST", "query", "IMPLEMENTED", "Kiểm tra Decimal, ngày và JSONB.", ("amount", "day", "payload"), False, (ParamSpec("amount", "decimal", True), ParamSpec("day", "date", True), ParamSpec("payload", "json", True))),
     pending("sales.list_orders", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/list_orders.sql", "GET", "Danh sách đơn hàng có bộ lọc."),
     pending("sales.order_detail", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/order_detail.sql", "GET", "Chi tiết đơn và các dòng món."),
     pending("sales.create_draft", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/create_draft.sql", "POST", "Tạo đơn nháp."),
