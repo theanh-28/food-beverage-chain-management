@@ -4,6 +4,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from psycopg import Error as PsycopgError
+from psycopg.errors import CheckViolation, ForeignKeyViolation, NotNullViolation, RaiseException, UniqueViolation
+from psycopg.errors import OperationalError
 
 from app.config import settings
 from app.db.executor import SqlConfigurationError, SqlExecutor
@@ -27,14 +29,29 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         raise HTTPException(501, {"code": "SQL_NOT_IMPLEMENTED", "message": "Nghiệp vụ SQL đang chờ thành viên triển khai.", "operation": operation_id})
     if settings.app_mode == "preview":
         raise HTTPException(501, {"code": "PREVIEW_SQL_DISABLED", "message": "Preview Mode không thực thi SQL hoặc thao tác ghi.", "operation": operation_id})
+    missing = [name for name in operation.required_params if name not in params or params[name] is None]
+    if missing:
+        raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Thiếu tham số bắt buộc.", "fields": missing})
     try:
         return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, params)}
     except SqlConfigurationError as exc:
         logger.exception("Lỗi cấu hình operation %s", operation_id)
         raise HTTPException(500, {"code": "SQL_CONFIGURATION_ERROR", "message": "Cấu hình SQL operation không hợp lệ.", "operation": operation_id}) from exc
-    except PsycopgError as exc:
+    except (UniqueViolation, ForeignKeyViolation) as exc:
+        logger.info("Vi phạm ràng buộc dữ liệu: %s", operation_id)
+        raise HTTPException(409, {"code": "DATA_CONFLICT", "message": "Dữ liệu trùng hoặc đang được tham chiếu.", "operation": operation_id}) from exc
+    except (CheckViolation, NotNullViolation) as exc:
+        logger.info("Dữ liệu không hợp lệ: %s", operation_id)
+        raise HTTPException(422, {"code": "DATA_CONSTRAINT_VIOLATION", "message": "Dữ liệu không thỏa ràng buộc nền tảng.", "operation": operation_id}) from exc
+    except RaiseException as exc:
+        logger.info("SQL nghiệp vụ từ chối yêu cầu: %s", operation_id)
+        raise HTTPException(400, {"code": "BUSINESS_RULE_VIOLATION", "message": "Nghiệp vụ SQL từ chối yêu cầu.", "operation": operation_id}) from exc
+    except OperationalError as exc:
         logger.exception("Lỗi PostgreSQL khi chạy operation %s", operation_id)
         raise HTTPException(503, {"code": "DATABASE_UNAVAILABLE", "message": "Không thể thực thi operation do cơ sở dữ liệu chưa sẵn sàng.", "operation": operation_id}) from exc
+    except PsycopgError as exc:
+        logger.exception("Lỗi PostgreSQL khi chạy operation %s", operation_id)
+        raise HTTPException(500, {"code": "DATABASE_ERROR", "message": "Cơ sở dữ liệu không thể xử lý yêu cầu.", "operation": operation_id}) from exc
 
 
 @router.post("/api/operations/{operation_id}")
@@ -44,4 +61,9 @@ def execute_operation(operation_id: str, request: OperationRequest):
 
 @router.get("/api/operations/{operation_id}")
 def execute_query_operation(operation_id: str):
+    operation = get_operation(operation_id)
+    if operation is None:
+        raise HTTPException(404, {"code": "OPERATION_NOT_FOUND", "message": "Không tìm thấy SQL operation đã đăng ký."})
+    if not operation.allow_get or operation.kind != "query":
+        raise HTTPException(405, {"code": "METHOD_NOT_ALLOWED", "message": "Operation này phải được gọi bằng POST."})
     return run_registered_operation(operation_id, {})

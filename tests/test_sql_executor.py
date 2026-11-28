@@ -30,3 +30,24 @@ def test_implemented_operation_runs_through_api(database_url):
     response = TestClient(app).post("/api/operations/system.echo", json={"params": {"message": "O'Reilly"}})
     assert response.status_code == 200
     assert response.json()["rows"] == [{"message": "O'Reilly"}]
+
+
+def test_sql_with_block_comment_runs_through_api(database_url):
+    response = TestClient(app).post("/api/operations/system.block_comment_echo", json={"params": {"message": "ok"}})
+    assert response.status_code == 200
+    assert response.json()["rows"] == [{"message": "ok"}]
+
+
+def test_comments_only_file_is_not_executable(database_url):
+    operation = Operation("comments", "system", "test", "database/technical/comments_only.sql", "/", "POST", status="IMPLEMENTED")
+    try:
+        SqlExecutor().execute_operation(operation)
+    except SqlConfigurationError:
+        pass
+    else:
+        raise AssertionError("file chỉ có comment đã được chạy")
+
+
+def test_get_rejects_write_operation():
+    response = TestClient(app).get("/api/operations/sales.create_draft")
+    assert response.status_code == 405

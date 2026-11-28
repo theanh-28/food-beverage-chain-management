@@ -18,15 +18,19 @@ class Operation:
     kind: OperationKind = "query"
     status: OperationStatus = "PENDING"
     description: str = ""
+    required_params: tuple[str, ...] = ()
+    allow_get: bool = False
 
 
 def pending(id: str, module: str, owner: str, path: str, method: str, description: str) -> Operation:
-    return Operation(id, module, owner, path, "/api/operations/{operation_id}", method, description=description)
+    kind: OperationKind = "query" if "/queries/" in path else "procedure"
+    return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, description=description)
 
 
 OPERATIONS = (
-    Operation("system.table_counts", "system", "Foundation", "database/technical/table_counts.sql", "/api/system/schema", "GET", "query", "IMPLEMENTED", "Đọc metadata 13 bảng nghiệp vụ."),
-    Operation("system.echo", "system", "Foundation", "database/technical/echo.sql", "/api/operations/system.echo", "POST", "query", "IMPLEMENTED", "Kiểm tra binding tham số và luồng API → PostgreSQL."),
+    Operation("system.table_counts", "system", "Foundation", "database/technical/table_counts.sql", "/api/system/schema", "GET", "query", "IMPLEMENTED", "Đọc metadata 13 bảng nghiệp vụ.", (), True),
+    Operation("system.echo", "system", "Foundation", "database/technical/echo.sql", "/api/operations/system.echo", "POST", "query", "IMPLEMENTED", "Kiểm tra binding tham số và luồng API → PostgreSQL.", ("message",)),
+    Operation("system.block_comment_echo", "system", "Foundation", "database/technical/block_comment_echo.sql", "/api/operations/system.block_comment_echo", "POST", "query", "IMPLEMENTED", "Regression test block comment.", ("message",)),
     pending("sales.list_orders", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/list_orders.sql", "GET", "Danh sách đơn hàng có bộ lọc."),
     pending("sales.order_detail", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/order_detail.sql", "GET", "Chi tiết đơn và các dòng món."),
     pending("sales.create_draft", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/create_draft.sql", "POST", "Tạo đơn nháp."),

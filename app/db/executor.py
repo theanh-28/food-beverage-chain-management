@@ -1,6 +1,7 @@
 """Thực thi SQL đã đăng ký, không nhận SQL tự do từ HTTP request."""
 
 from pathlib import Path
+import re
 from typing import Any
 
 from psycopg.rows import dict_row
@@ -20,7 +21,9 @@ class SqlExecutor:
         """Dùng một transaction kỹ thuật; nghiệp vụ nhiều bước tự định nghĩa contract riêng."""
         sql_path = self._resolve(operation.path)
         statement = sql_path.read_text(encoding="utf-8").strip()
-        if not statement or statement.startswith("--"):
+        # Registry quyết định trạng thái; chỉ từ chối file không có câu lệnh nào ngoài comment.
+        executable = re.sub(r"/\*.*?\*/|--[^\r\n]*", "", statement, flags=re.DOTALL).strip()
+        if not executable:
             raise SqlConfigurationError(f"Operation {operation.id} chưa có SQL thực thi hợp lệ")
         with database_connection() as connection:
             try:
