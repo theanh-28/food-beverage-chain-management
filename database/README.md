@@ -1,3 +1,3 @@
-# Database
+# Cơ sở dữ liệu
 
-Run `python scripts/migrate.py` with `DATABASE_URL` against a PostgreSQL 17 database. The runner records applied files in `schema_migrations` and does not reset data. `migrations/` is foundation only; business migrations must be reviewed and registered separately. All business folders intentionally contain contracts and task notes, not solutions.
+Chạy `python scripts/migrate.py` với `DATABASE_URL`. Runner chạy migration theo thứ tự, lưu checksum trong `schema_migrations` và dừng khi migration đã áp dụng bị sửa. Ba migration foundation lịch sử không được chỉnh sửa vì checksum. SQL nghiệp vụ không chạy tự động; đặt trong `database/modules/` và chỉ đăng ký sau review.
