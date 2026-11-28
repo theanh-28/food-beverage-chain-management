@@ -12,7 +12,7 @@ from app.db.registry import operation_data
 
 ROOT = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=str(ROOT / "templates"))
-app = FastAPI(title="Food & Beverage Chain Management", version="0.2.0")
+app = FastAPI(title="Food & Beverage Chain Management", version="0.1.0")
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 app.include_router(system.router)
 app.include_router(operations.router)

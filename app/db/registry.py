@@ -60,65 +60,69 @@ PARAMS: dict[str, tuple[ParamSpec, ...]] = {
 }
 
 
-def pending(
+def register_operation(
     id: str,
     module: str,
     owner: str,
     path: str,
-    method: str,
     description: str,
     status: OperationStatus = "PENDING",
 ) -> Operation:
     kind: OperationKind = "query" if "/queries/" in path else "procedure"
-    # SQL file luôn nhận đủ placeholder: tham số tùy chọn mặc định NULL nếu contract không nêu giá trị khác.
-    specs = tuple(replace(item, nullable=True, default=None) if not item.required else item for item in PARAMS[id])
-    # API nghiệp vụ dùng POST thống nhất; `method` giữ tương thích khai báo cũ.
+    # SQL file luôn nhận đủ placeholder; default tường minh được giữ nguyên cho contract sau này.
+    specs = tuple(
+        replace(
+            item,
+            nullable=True,
+            default=None if item.default is MISSING else item.default,
+        )
+        if not item.required and not item.nullable
+        else item
+        for item in PARAMS[id]
+    )
     return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, status, description, required_params=tuple(item.name for item in specs if item.required), params=specs)
 
 
 OPERATIONS = (
-    Operation("system.table_counts", "system", "Foundation", "database/technical/table_counts.sql", "/api/system/schema", "GET", "query", "IMPLEMENTED", "Đọc metadata 13 bảng nghiệp vụ.", (), True),
-    Operation("system.echo", "system", "Foundation", "database/technical/echo.sql", "/api/operations/system.echo", "POST", "query", "IMPLEMENTED", "Kiểm tra binding tham số và luồng API → PostgreSQL.", ("message",), False, (ParamSpec("message", "string", True),)),
-    Operation("system.block_comment_echo", "system", "Foundation", "database/technical/block_comment_echo.sql", "/api/operations/system.block_comment_echo", "POST", "query", "IMPLEMENTED", "Regression test block comment.", ("message",), False, (ParamSpec("message", "string", True),)),
-    Operation("system.typed_params", "system", "Foundation", "database/technical/typed_params.sql", "/api/operations/system.typed_params", "POST", "query", "IMPLEMENTED", "Kiểm tra Decimal, ngày và JSONB.", ("amount", "day", "payload"), False, (ParamSpec("amount", "decimal", True), ParamSpec("day", "date", True), ParamSpec("payload", "json", True))),
-    pending("sales.list_orders", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/list_orders.sql", "GET", "Danh sách đơn hàng có bộ lọc."),
-    pending("sales.order_detail", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/order_detail.sql", "GET", "Chi tiết đơn và các dòng món."),
-    pending("sales.create_draft", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/create_draft.sql", "POST", "Tạo đơn nháp."),
-    pending("sales.add_line", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/add_line.sql", "POST", "Thêm dòng đơn hoặc topping."),
-    pending("sales.update_line", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/update_line.sql", "PATCH", "Cập nhật dòng đơn."),
-    pending("sales.delete_line", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/delete_line.sql", "DELETE", "Xóa dòng đơn."),
-    pending("sales.update_order", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/update_order.sql", "PATCH", "Cập nhật khách, kênh bán và giảm giá."),
-    pending("sales.confirm_order", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/confirm_order.sql", "POST", "Xác nhận đơn."),
-    pending("sales.pay_order", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/pay_order.sql", "POST", "Thanh toán đơn."),
-    pending("sales.change_status", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/change_status.sql", "POST", "Chế biến, hoàn tất hoặc hủy đơn."),
-    pending("inventory.list_products", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_products.sql", "GET", "Danh sách sản phẩm."),
-    pending("inventory.product_detail", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/product_detail.sql", "GET", "Chi tiết sản phẩm và công thức."),
-    pending("inventory.save_product", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_product.sql", "POST", "Thêm hoặc sửa sản phẩm."),
-    pending("inventory.list_ingredients", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_ingredients.sql", "GET", "Danh sách nguyên liệu."),
-    pending("inventory.save_ingredient", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_ingredient.sql", "POST", "Thêm hoặc sửa nguyên liệu."),
-    pending("inventory.save_recipe", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_recipe.sql", "POST", "Cập nhật công thức."),
-    pending("inventory.list_suppliers", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_suppliers.sql", "GET", "Danh sách nhà cung cấp."),
-    pending("inventory.save_supplier", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_supplier.sql", "POST", "Thêm hoặc sửa nhà cung cấp."),
-    pending("inventory.list_receipts", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_receipts.sql", "GET", "Danh sách phiếu nhập."),
-    pending("inventory.receipt_detail", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/receipt_detail.sql", "GET", "Chi tiết phiếu nhập."),
-    pending("inventory.create_receipt", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/create_receipt.sql", "POST", "Tạo phiếu nhập nhiều dòng."),
-    pending("inventory.list_stock", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_stock.sql", "GET", "Tồn theo chi nhánh."),
-    pending("inventory.update_threshold", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/update_threshold.sql", "PATCH", "Cập nhật ngưỡng tồn."),
-    pending("inventory.low_stock", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/low_stock.sql", "GET", "Cảnh báo dưới ngưỡng."),
-    pending("hr.list_branches", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_branches.sql", "GET", "Danh sách chi nhánh."),
-    pending("hr.save_branch", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_branch.sql", "POST", "Thêm hoặc sửa chi nhánh."),
-    pending("hr.list_employees", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_employees.sql", "GET", "Danh sách nhân viên."),
-    pending("hr.employee_detail", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/employee_detail.sql", "GET", "Chi tiết nhân viên."),
-    pending("hr.save_employee", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_employee.sql", "POST", "Thêm hoặc sửa nhân viên."),
-    pending("hr.management_tree", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/management_tree.sql", "GET", "Cây quản lý."),
-    pending("hr.list_permissions", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_permissions.sql", "GET", "Quyền thao tác."),
-    pending("hr.save_permissions", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_permissions.sql", "PUT", "Cập nhật quyền thao tác."),
-    pending("hr.list_assignments", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_assignments.sql", "GET", "Danh sách phân công."),
-    pending("hr.save_assignment", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_assignment.sql", "POST", "Tạo hoặc sửa phân công."),
-    pending("analytics.dashboard", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/dashboard.sql", "GET", "Tổng quan hệ thống."),
-    pending("analytics.revenue", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/revenue.sql", "GET", "Doanh thu ngày, chi nhánh và kênh."),
-    pending("analytics.top_products", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/top_products.sql", "GET", "Sản phẩm bán chạy."),
-    pending("analytics.inventory_flow", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/inventory_flow.sql", "GET", "Nhập, tiêu hao và tồn."),
+    Operation("system.list_tables", "system", "Foundation", "database/technical/list_tables.sql", "/api/system/schema", "GET", "query", "IMPLEMENTED", "Đọc metadata 13 bảng nghiệp vụ.", (), True),
+    register_operation("sales.list_orders", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/list_orders.sql", "Danh sách đơn hàng có bộ lọc."),
+    register_operation("sales.order_detail", "sales", "Hoàng Hoài Nam", "database/modules/sales/queries/order_detail.sql", "Chi tiết đơn và các dòng món."),
+    register_operation("sales.create_draft", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/create_draft.sql", "Tạo đơn nháp."),
+    register_operation("sales.add_line", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/add_line.sql", "Thêm dòng đơn hoặc topping."),
+    register_operation("sales.update_line", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/update_line.sql", "Cập nhật dòng đơn."),
+    register_operation("sales.delete_line", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/delete_line.sql", "Xóa dòng đơn."),
+    register_operation("sales.update_order", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/update_order.sql", "Cập nhật khách, kênh bán và giảm giá."),
+    register_operation("sales.confirm_order", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/confirm_order.sql", "Xác nhận đơn."),
+    register_operation("sales.pay_order", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/pay_order.sql", "Thanh toán đơn."),
+    register_operation("sales.change_status", "sales", "Hoàng Hoài Nam", "database/modules/sales/procedures/change_status.sql", "Chế biến, hoàn tất hoặc hủy đơn."),
+    register_operation("inventory.list_products", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_products.sql", "Danh sách sản phẩm."),
+    register_operation("inventory.product_detail", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/product_detail.sql", "Chi tiết sản phẩm và công thức."),
+    register_operation("inventory.save_product", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_product.sql", "Thêm hoặc sửa sản phẩm."),
+    register_operation("inventory.list_ingredients", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_ingredients.sql", "Danh sách nguyên liệu."),
+    register_operation("inventory.save_ingredient", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_ingredient.sql", "Thêm hoặc sửa nguyên liệu."),
+    register_operation("inventory.save_recipe", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_recipe.sql", "Cập nhật công thức."),
+    register_operation("inventory.list_suppliers", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_suppliers.sql", "Danh sách nhà cung cấp."),
+    register_operation("inventory.save_supplier", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/save_supplier.sql", "Thêm hoặc sửa nhà cung cấp."),
+    register_operation("inventory.list_receipts", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_receipts.sql", "Danh sách phiếu nhập."),
+    register_operation("inventory.receipt_detail", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/receipt_detail.sql", "Chi tiết phiếu nhập."),
+    register_operation("inventory.create_receipt", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/create_receipt.sql", "Tạo phiếu nhập nhiều dòng."),
+    register_operation("inventory.list_stock", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/list_stock.sql", "Tồn theo chi nhánh."),
+    register_operation("inventory.update_threshold", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/procedures/update_threshold.sql", "Cập nhật ngưỡng tồn."),
+    register_operation("inventory.low_stock", "inventory", "Lê Nguyễn Trung Kiên", "database/modules/inventory/queries/low_stock.sql", "Cảnh báo dưới ngưỡng."),
+    register_operation("hr.list_branches", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_branches.sql", "Danh sách chi nhánh."),
+    register_operation("hr.save_branch", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_branch.sql", "Thêm hoặc sửa chi nhánh."),
+    register_operation("hr.list_employees", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_employees.sql", "Danh sách nhân viên."),
+    register_operation("hr.employee_detail", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/employee_detail.sql", "Chi tiết nhân viên."),
+    register_operation("hr.save_employee", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_employee.sql", "Thêm hoặc sửa nhân viên."),
+    register_operation("hr.management_tree", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/management_tree.sql", "Cây quản lý."),
+    register_operation("hr.list_permissions", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_permissions.sql", "Quyền thao tác."),
+    register_operation("hr.save_permissions", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_permissions.sql", "Cập nhật quyền thao tác."),
+    register_operation("hr.list_assignments", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/list_assignments.sql", "Danh sách phân công."),
+    register_operation("hr.save_assignment", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/procedures/save_assignment.sql", "Tạo hoặc sửa phân công."),
+    register_operation("analytics.dashboard", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/dashboard.sql", "Tổng quan hệ thống."),
+    register_operation("analytics.revenue", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/revenue.sql", "Doanh thu ngày, chi nhánh và kênh."),
+    register_operation("analytics.top_products", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/top_products.sql", "Sản phẩm bán chạy."),
+    register_operation("analytics.inventory_flow", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/inventory_flow.sql", "Nhập, tiêu hao và tồn."),
 )
 
 

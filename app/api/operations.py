@@ -84,6 +84,9 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     except OperationalError as exc:
         logger.exception("Lỗi PostgreSQL khi chạy operation %s", operation_id)
         raise HTTPException(503, {"code": "DATABASE_UNAVAILABLE", "message": "Không thể thực thi operation do cơ sở dữ liệu chưa sẵn sàng.", "operation": operation_id}) from exc
+    except RuntimeError as exc:
+        logger.exception("Cấu hình database chưa sẵn sàng cho operation %s", operation_id)
+        raise HTTPException(503, {"code": "DATABASE_UNAVAILABLE", "message": "Không thể thực thi operation do cơ sở dữ liệu chưa được cấu hình.", "operation": operation_id}) from exc
     except PsycopgError as exc:
         logger.exception("Lỗi PostgreSQL khi chạy operation %s", operation_id)
         raise HTTPException(500, {"code": "DATABASE_ERROR", "message": "Cơ sở dữ liệu không thể xử lý yêu cầu.", "operation": operation_id}) from exc

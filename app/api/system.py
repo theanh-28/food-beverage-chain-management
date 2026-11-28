@@ -5,7 +5,7 @@ from psycopg import Error as PsycopgError
 
 from app.config import settings
 from app.db.executor import SqlExecutor
-from app.db.registry import operation_data
+from app.db.registry import get_operation, operation_data
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Hệ thống"])
@@ -26,7 +26,10 @@ def ready() -> dict[str, str | int]:
     if settings.app_mode == "preview":
         return {"status": "preview", "database": "not_used"}
     try:
-        rows = SqlExecutor().execute_technical("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")
+        rows = SqlExecutor().execute_technical(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+        )
         missing = BUSINESS_TABLES - {row["table_name"] for row in rows}
         if missing:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
@@ -48,7 +51,10 @@ def schema() -> dict:
     if settings.app_mode == "preview":
         return {"mode": "preview", "tables": []}
     try:
-        rows = SqlExecutor().execute_technical("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name")
+        operation = get_operation("system.list_tables")
+        if operation is None:
+            raise RuntimeError("Thiếu operation metadata hệ thống")
+        rows = SqlExecutor().execute_operation(operation)
         return {"tables": rows}
     except (PsycopgError, RuntimeError) as exc:
         logger.exception("Không đọc được metadata schema")

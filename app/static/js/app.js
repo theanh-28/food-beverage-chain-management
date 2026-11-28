@@ -41,15 +41,27 @@ function convertField(field) {
   const value = field.value.trim();
   if (value === "") return null;
   if (field.dataset.type === "integer") {
-    if (!/^-?\d+$/.test(value)) throw new Error("Integer không hợp lệ");
-    return Number(value);
+    if (!/^-?\d+$/.test(value)) {
+      throw new Error("Số nguyên chỉ gồm chữ số và dấu trừ ở đầu.");
+    }
+    const integer = Number(value);
+    if (!Number.isSafeInteger(integer)) {
+      throw new Error("Số nguyên vượt quá miền giá trị an toàn.");
+    }
+    return integer;
   }
   if (field.dataset.type === "decimal") return value;
   if (field.dataset.type === "boolean") {
     if (value !== "true" && value !== "false") throw new Error("Boolean phải là true hoặc false");
     return value === "true";
   }
-  if (field.dataset.type === "json" || field.dataset.type === "lines") return JSON.parse(value);
+  if (field.dataset.type === "json" || field.dataset.type === "lines") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      throw new Error("JSON không hợp lệ.");
+    }
+  }
   return value;
 }
 
