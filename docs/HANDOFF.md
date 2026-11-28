@@ -15,3 +15,7 @@ Actual local verification (2026-11-28): `python -m ruff check .` passed; `python
 ## Next work
 
 Start with `docs/tasks/SALES.md`, `docs/tasks/INVENTORY.md`, or `docs/tasks/HR_ANALYTICS.md`, write only in the matching `database/modules/` path, update the contract/registry, test, then submit a PR using the template.
+
+## GitHub state
+
+Repository: `https://github.com/theanh-28/food-beverage-chain-management.git`. Baseline was pushed to `main`; the exact final commit and its matching remote SHA are recorded in the delivery message after this document's final update. No pull request was needed because the remote had no prior refs.
