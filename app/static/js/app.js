@@ -40,9 +40,15 @@ function renderRows(rows) {
 function convertField(field) {
   const value = field.value.trim();
   if (value === "") return null;
-  if (field.dataset.type === "integer") return Number.parseInt(value, 10);
+  if (field.dataset.type === "integer") {
+    if (!/^-?\d+$/.test(value)) throw new Error("Integer không hợp lệ");
+    return Number(value);
+  }
   if (field.dataset.type === "decimal") return value;
-  if (field.dataset.type === "boolean") return value === "true";
+  if (field.dataset.type === "boolean") {
+    if (value !== "true" && value !== "false") throw new Error("Boolean phải là true hoặc false");
+    return value === "true";
+  }
   if (field.dataset.type === "json" || field.dataset.type === "lines") return JSON.parse(value);
   return value;
 }

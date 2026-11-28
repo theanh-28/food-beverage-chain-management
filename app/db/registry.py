@@ -60,11 +60,20 @@ PARAMS: dict[str, tuple[ParamSpec, ...]] = {
 }
 
 
-def pending(id: str, module: str, owner: str, path: str, method: str, description: str) -> Operation:
+def pending(
+    id: str,
+    module: str,
+    owner: str,
+    path: str,
+    method: str,
+    description: str,
+    status: OperationStatus = "PENDING",
+) -> Operation:
     kind: OperationKind = "query" if "/queries/" in path else "procedure"
     # SQL file luôn nhận đủ placeholder: tham số tùy chọn mặc định NULL nếu contract không nêu giá trị khác.
     specs = tuple(replace(item, nullable=True, default=None) if not item.required else item for item in PARAMS[id])
-    return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, description=description, required_params=tuple(item.name for item in specs if item.required), params=specs)
+    # API nghiệp vụ dùng POST thống nhất; `method` giữ tương thích khai báo cũ.
+    return Operation(id, module, owner, path, "/api/operations/{operation_id}", "POST", kind, status, description, required_params=tuple(item.name for item in specs if item.required), params=specs)
 
 
 OPERATIONS = (
