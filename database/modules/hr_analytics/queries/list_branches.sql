@@ -1,3 +1,3 @@
--- PENDING - hr.list_branches - Phụ trách: Lê Ngọc Hiển.
--- Input: status:string?; bảng chi_nhanh, nhan_vien. Output branch và manager; R1.
--- Không ghi/transaction. Test filter NULL và manager UNIQUE.
+SELECT * FROM vw_hr_branch
+WHERE %(status)s::text IS NULL OR status = %(status)s
+ORDER BY branch_id;

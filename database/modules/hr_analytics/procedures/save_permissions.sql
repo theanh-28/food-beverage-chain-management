@@ -1,4 +1,1 @@
--- PENDING - hr.save_permissions - Phụ trách: Lê Ngọc Hiển.
--- Input: employee_id:string, permissions:lines; bảng nhan_vien_quyen.
--- R2,B02; transaction có; output permission_count. Leader chốt object `{permission:string}`.
--- Test thay tập rỗng/quyền lặp và dependency Sales/Inventory.
+SELECT * FROM fn_hr_save_permissions(%(employee_id)s, %(permissions)s::jsonb);

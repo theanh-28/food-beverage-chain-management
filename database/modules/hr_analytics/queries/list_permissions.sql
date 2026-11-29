@@ -1,3 +1,2 @@
--- PENDING - hr.list_permissions - Phụ trách: Lê Ngọc Hiển.
--- Input: employee_id:string; bảng nhan_vien_quyen. Output employee_id, permission.
--- R2,B02; không ghi. Đây là dependency cho Sales/Inventory.
+SELECT ma_nv AS employee_id, quyen_thao_tac AS permission FROM nhan_vien_quyen
+WHERE ma_nv = %(employee_id)s ORDER BY permission;

@@ -1,3 +1,1 @@
--- PENDING - hr.save_employee - Phụ trách: Lê Ngọc Hiển.
--- Input: employee:json theo SQL_CONTRACTS; bảng nhan_vien. R2-R3,B02-B05.
--- Transaction có; output employee. Không self-manager/cycle; test lương và branch FK.
+SELECT * FROM fn_hr_save_employee(%(employee)s::jsonb);

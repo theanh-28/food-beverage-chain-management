@@ -1,3 +1,5 @@
--- PENDING - hr.list_assignments - Phụ trách: Lê Ngọc Hiển.
--- Input: employee_id?, branch_id?:string, work_date?:date; bảng phan_cong.
--- Output assignment theo contract; R4,B04; không ghi. Test các filter NULL.
+SELECT * FROM vw_hr_assignment
+WHERE (%(branch_id)s::text IS NULL OR branch_id = %(branch_id)s)
+  AND (%(employee_id)s::text IS NULL OR employee_id = %(employee_id)s)
+  AND (%(work_date)s::date IS NULL OR work_date = %(work_date)s)
+ORDER BY work_date, start_time, employee_id;

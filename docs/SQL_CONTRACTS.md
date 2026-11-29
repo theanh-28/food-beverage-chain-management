@@ -89,6 +89,13 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `analytics.top_products` `queries/top_products.sql` | `branch_id?`, `date_from?`, `date_to?` | `product_id`, `product_name`, `quantity_sold`, `merchandise_amount`, `rank?` | R15; không ghi; Window Function nếu xếp hạng. |
 | `analytics.inventory_flow` `queries/inventory_flow.sql` | `branch_id?`, `date_from?`, `date_to?` | `ingredient_id`, `received`, `consumed`, `remaining`, `unit` | R15,B07,B13; không ghi; Sales chỉ cấp đơn hoàn tất. |
 
+### Quy ước triển khai HR & Analytics (đề xuất để leader duyệt)
+
+- Các object ghi dùng tên trường như output của operation. Khi sửa, trường không gửi giữ dữ liệu cũ. `hr.save_branch` nhận đầy đủ hồ sơ nhân viên mới lúc tạo và chỉ nhận `manager: {"employee_id":"..."}` lúc thay người phụ trách. Khi tạo phân công, bỏ `assignment_no` để SQL cấp số tiếp theo của nhân viên. Khi sửa, gửi cả `employee_id` và `assignment_no`.
+- `hr.management_tree` đề xuất `path` là mảng mã nhân viên (`text[]`), bắt đầu từ gốc đang xem với `depth=0`. Khi bỏ `employee_id`, trả cây của tất cả nhân viên gốc.
+- Hàm kiểm quyền nhận thời điểm dạng `timestamptz`, đổi sang giờ Việt Nam và xét ca theo khoảng đóng ở đầu, mở ở cuối. `reason_code` là NULL khi `allowed=true`.
+- Doanh thu và sản phẩm bán chạy lấy đơn đã thanh toán theo ngày thanh toán tại Việt Nam. Khoảng ngày gồm cả hai đầu. `analytics.inventory_flow` cộng dữ liệu do Inventory trả theo nguyên liệu khi không lọc chi nhánh. Dashboard đếm các cặp chi nhánh – nguyên liệu dưới ngưỡng.
+
 ## Quy ước database object và quyết định đã chốt
 
 ### Object database dùng chung
