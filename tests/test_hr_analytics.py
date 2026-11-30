@@ -129,6 +129,34 @@ def test_assignment_and_permission(db):
     assert decision()["reason_code"] == "EMPLOYEE_INACTIVE"
 
 
+def test_inventory_receiving_permission_at_assigned_branch_and_shift(db):
+    branch(db)
+    branch(db, "CN2", "NV2")
+    run(db, "hr.save_employee", employee=employee("NV3"))
+    run(db, "hr.save_assignment", assignment=dict(
+        employee_id="NV3", branch_id="CN1", work_date="2026-03-01",
+        start_time="08:00", end_time="10:00", task="Nhập hàng"))
+
+    # Kiểm tra mã PR #8 đang truyền vào hàm HR dùng chung.
+    def decision(branch_id, occurred_at):
+        return db.execute(
+            "SELECT allowed, reason_code FROM fn_check_employee_permission(%s, %s, %s, %s)",
+            ("NV3", "NHAP_HANG", branch_id, occurred_at),
+        ).fetchone()
+
+    during_shift = "2026-03-01 09:00+07"
+    run(db, "hr.save_permissions", employee_id="NV3", permissions=[{"permission": "SELL"}])
+    assert decision("CN1", during_shift) == {"allowed": False, "reason_code": "PERMISSION_DENIED"}
+
+    run(db, "hr.save_permissions", employee_id="NV3",
+        permissions=[{"permission": "SELL"}, {"permission": "NHAP_HANG"}])
+    assert decision("CN1", during_shift) == {"allowed": True, "reason_code": None}
+    assert decision("CN2", during_shift) == {"allowed": False, "reason_code": "NO_ACTIVE_ASSIGNMENT"}
+    assert decision("CN1", "2026-03-01 10:00+07") == {
+        "allowed": False, "reason_code": "NO_ACTIVE_ASSIGNMENT",
+    }
+
+
 def test_analytics_reads_module_contracts(db):
     branch(db)
     branch(db, "CN2", "NV2")

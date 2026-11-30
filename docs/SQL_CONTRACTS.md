@@ -95,7 +95,7 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 - `hr.management_tree` đề xuất `path` là mảng mã nhân viên (`text[]`), bắt đầu từ gốc đang xem với `depth=0`. Khi bỏ `employee_id`, trả cây của tất cả nhân viên gốc.
 - Hàm kiểm quyền nhận thời điểm dạng `timestamptz`, đổi sang giờ Việt Nam và xét ca theo khoảng đóng ở đầu, mở ở cuối. `reason_code` là NULL khi `allowed=true`.
 - Doanh thu và sản phẩm bán chạy lấy đơn đã thanh toán theo ngày thanh toán tại Việt Nam. Khoảng ngày gồm cả hai đầu. `analytics.inventory_flow` cộng dữ liệu do Inventory trả theo nguyên liệu khi không lọc chi nhánh. Dashboard đếm các cặp chi nhánh – nguyên liệu dưới ngưỡng.
-- HR cấp và Sales kiểm tra quyền bán hàng bằng mã `SELL`. So khớp phân biệt hoa thường, đầu vào cấp quyền không có khoảng trắng ở hai đầu. Mã nhập hàng chờ đối chiếu với Inventory.
+- HR cấp và Sales kiểm tra quyền bán hàng bằng mã `SELL`. So khớp phân biệt hoa thường, đầu vào cấp quyền không có khoảng trắng ở hai đầu. PR Inventory #8 đang dùng mã nhập hàng `NHAP_HANG`, đã kiểm thử với hàm HR và đang chờ trưởng nhóm duyệt làm mã dùng chung.
 
 ## Quy ước database object và quyết định đã chốt
 
