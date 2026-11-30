@@ -15,6 +15,9 @@ SELECT ma_nv AS employee_id, so_pc AS assignment_no, ngay_lam AS work_date,
        gio_bat_dau AS start_time, gio_ket_thuc AS end_time, nhiem_vu AS task, ma_cn AS branch_id
 FROM phan_cong;
 
+-- B02: Sales gửi SELL khi kiểm tra quyền bán. So khớp mã quyền chính xác.
+-- Xét lần lượt nhân viên, chi nhánh, quyền và ca. allowed=true đi cùng reason_code=NULL.
+-- Đổi thời điểm sang giờ Việt Nam và dùng khoảng [bắt đầu, kết thúc) để hai ca liền nhau không chồng.
 CREATE FUNCTION fn_check_employee_permission(employee_id text, permission text, branch_id text, occurred_at timestamptz)
 RETURNS TABLE (allowed boolean, reason_code text)
 LANGUAGE sql STABLE AS $$
@@ -44,7 +47,7 @@ $$;
 CREATE FUNCTION fn_hr_validate_object(data jsonb, fields text[], numeric_fields text[] DEFAULT '{}',
                                       object_fields text[] DEFAULT '{}')
 RETURNS void LANGUAGE plpgsql AS $$
-DECLARE field record;
+DECLARE field record; raw_value text;
 BEGIN
     IF jsonb_typeof(data) IS DISTINCT FROM 'object' THEN
         RAISE EXCEPTION 'Cần một object JSON';
@@ -57,10 +60,23 @@ BEGIN
                    WHEN field.key = ANY(object_fields) THEN 'object' ELSE 'string' END) THEN
             RAISE EXCEPTION 'Sai kiểu trường %', field.key;
         END IF;
+        raw_value := field.value #>> '{}';
+        -- PostgreSQL cũng nhận ngày tương đối và giờ 24:00, ngoài định dạng nghiệp vụ.
+        IF field.key IN ('start_date', 'opened_on', 'work_date')
+           AND (raw_value !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' OR NOT pg_input_is_valid(raw_value, 'date')) THEN
+            RAISE EXCEPTION 'Ngày không hợp lệ: %', field.key;
+        ELSIF field.key IN ('start_time', 'end_time')
+           AND raw_value !~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$' THEN
+            RAISE EXCEPTION 'Giờ không hợp lệ: %', field.key;
+        ELSIF field.key = 'assignment_no' AND NOT pg_input_is_valid(raw_value, 'integer') THEN
+            RAISE EXCEPTION 'Số phân công không hợp lệ';
+        END IF;
     END LOOP;
 END;
 $$;
 
+-- hr.save_employee (R2/R3, B03): nhận hồ sơ JSON và trả nhân viên đã lưu.
+-- jsonb_populate_record giữ trường bị bỏ qua. NULL tường minh xóa giá trị nếu cột cho phép.
 CREATE FUNCTION fn_hr_save_employee(data jsonb) RETURNS vw_hr_employee
 LANGUAGE plpgsql AS $$
 DECLARE e vw_hr_employee;
@@ -70,7 +86,11 @@ BEGIN
     -- Tuần tự hóa các thay đổi cây quản lý, kể cả thay đổi ở hai nhánh khác nhau.
     LOCK TABLE nhan_vien, chi_nhanh IN SHARE ROW EXCLUSIVE MODE;
     SELECT * INTO e FROM vw_hr_employee WHERE employee_id = data->>'employee_id';
-    e := jsonb_populate_record(e, data);
+    BEGIN
+        e := jsonb_populate_record(e, data);
+    EXCEPTION WHEN string_data_right_truncation OR numeric_value_out_of_range THEN
+        RAISE EXCEPTION 'Thông tin nhân viên vượt giới hạn độ dài hoặc miền số';
+    END;
     IF EXISTS (SELECT FROM chi_nhanh WHERE ma_nv_phu_trach = e.employee_id
                AND (ma_cn <> e.branch_id OR e.status <> 'DANG_LAM')) THEN
         RAISE EXCEPTION 'Cần thay người phụ trách trước khi chuyển chi nhánh hoặc cho nghỉ';
@@ -78,6 +98,7 @@ BEGIN
     IF EXISTS (
         WITH RECURSIVE ancestors(id) AS (
             SELECT e.manager_id
+            -- UNION loại mã cấp trên đã gặp để dừng cả khi dữ liệu cũ có vòng.
             UNION
             SELECT nv.ma_nv_cap_tren FROM nhan_vien nv JOIN ancestors a ON nv.ma_nv = a.id
         )
@@ -96,6 +117,8 @@ BEGIN
 END;
 $$;
 
+-- hr.save_branch (R1, B02): nhận chi nhánh và người phụ trách, trả chi nhánh đã lưu.
+-- FK deferred cho phép tạo người phụ trách trước chi nhánh mới trong cùng giao dịch.
 CREATE FUNCTION fn_hr_save_branch(data jsonb) RETURNS vw_hr_branch
 LANGUAGE plpgsql AS $$
 DECLARE b vw_hr_branch; manager vw_hr_employee; creating boolean;
@@ -105,7 +128,11 @@ BEGIN
     LOCK TABLE nhan_vien, chi_nhanh IN SHARE ROW EXCLUSIVE MODE;
     SELECT * INTO b FROM vw_hr_branch WHERE branch_id = data->>'branch_id';
     creating := NOT FOUND;
-    b := jsonb_populate_record(b, data - 'manager');
+    BEGIN
+        b := jsonb_populate_record(b, data - 'manager');
+    EXCEPTION WHEN string_data_right_truncation THEN
+        RAISE EXCEPTION 'Thông tin chi nhánh vượt giới hạn độ dài';
+    END;
     IF creating OR data ? 'manager' THEN
         IF creating THEN
             IF EXISTS (SELECT FROM nhan_vien WHERE ma_nv = data->'manager'->>'employee_id') THEN
@@ -133,12 +160,15 @@ BEGIN
 END;
 $$;
 
+-- hr.save_assignment (R4, B04): nhận ca JSON, trả ca đã lưu cùng số phân công.
+-- Khi sửa, trường bị bỏ qua giữ giá trị cũ. NULL tường minh tuân theo ràng buộc cột.
 CREATE FUNCTION fn_hr_save_assignment(data jsonb) RETURNS vw_hr_assignment
 LANGUAGE plpgsql AS $$
 DECLARE a vw_hr_assignment;
 BEGIN
     PERFORM fn_hr_validate_object(data, ARRAY['employee_id','assignment_no','work_date',
         'start_time','end_time','task','branch_id'], ARRAY['assignment_no']);
+    -- Khóa nhân viên trước khi cấp số và kiểm tra ca trên mọi chi nhánh.
     PERFORM FROM nhan_vien WHERE ma_nv = data->>'employee_id' FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy nhân viên'; END IF;
     IF data ? 'assignment_no' THEN
@@ -149,7 +179,11 @@ BEGIN
         SELECT coalesce(max(so_pc), 0) + 1 INTO a.assignment_no
         FROM phan_cong WHERE ma_nv = data->>'employee_id';
     END IF;
-    a := jsonb_populate_record(a, data);
+    BEGIN
+        a := jsonb_populate_record(a, data);
+    EXCEPTION WHEN string_data_right_truncation THEN
+        RAISE EXCEPTION 'Thông tin phân công vượt giới hạn độ dài';
+    END;
     IF EXISTS (SELECT FROM phan_cong WHERE ma_nv = a.employee_id AND ngay_lam = a.work_date
                AND so_pc <> a.assignment_no AND gio_bat_dau < a.end_time AND a.start_time < gio_ket_thuc)
     THEN RAISE EXCEPTION 'Nhân viên có ca chồng giờ'; END IF;
@@ -162,6 +196,8 @@ BEGIN
 END;
 $$;
 
+-- hr.save_permissions (R2, B02): nhận mã nhân viên và mảng quyền, trả số quyền lưu.
+-- Thay toàn bộ quyền trong cùng giao dịch. Mảng rỗng thu hồi cả tập quyền.
 CREATE FUNCTION fn_hr_save_permissions(p_employee text, items jsonb)
 RETURNS TABLE(employee_id text, permission_count bigint) LANGUAGE plpgsql AS $$
 BEGIN
@@ -169,8 +205,11 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy nhân viên'; END IF;
     IF jsonb_typeof(items) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Cần mảng quyền'; END IF;
     PERFORM fn_hr_validate_object(value, ARRAY['permission']) FROM jsonb_array_elements(items);
-    IF EXISTS (SELECT FROM jsonb_array_elements(items) WHERE nullif(trim(value->>'permission'), '') IS NULL)
-    THEN RAISE EXCEPTION 'Thiếu tên quyền'; END IF;
+    IF EXISTS (SELECT FROM jsonb_array_elements(items)
+               WHERE coalesce(value->>'permission', '') = ''
+                  OR (value->>'permission') ~ '^[[:space:]]|[[:space:]]$'
+                  OR char_length(value->>'permission') > 40)
+    THEN RAISE EXCEPTION 'Mã quyền cần từ 1 đến 40 ký tự và không có khoảng trắng ở hai đầu'; END IF;
     DELETE FROM nhan_vien_quyen WHERE ma_nv = p_employee;
     INSERT INTO nhan_vien_quyen (ma_nv, quyen_thao_tac)
     SELECT DISTINCT p_employee, value->>'permission' FROM jsonb_array_elements(items);
@@ -185,6 +224,8 @@ SELECT ma_don AS order_id, ma_cn AS branch_id, kenh_ban AS sales_channel,
        (thoi_diem_tt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS paid_on
 FROM don_hang WHERE trang_thai_tt = 'DA_THANH_TOAN';
 
+-- analytics.top_products (R15): lọc đơn đã thanh toán theo chi nhánh và ngày.
+-- Xếp hạng theo số lượng, dùng giá chốt từng dòng để tính tiền hàng trước giảm giá.
 CREATE FUNCTION fn_hr_top_products(p_branch text, p_from date, p_to date)
 RETURNS TABLE(product_id varchar, product_name varchar, quantity_sold bigint, merchandise_amount numeric, rank bigint)
 LANGUAGE sql STABLE AS $$
@@ -198,6 +239,8 @@ LANGUAGE sql STABLE AS $$
     GROUP BY sp.ma_sp, sp.ten_mon;
 $$;
 
+-- analytics.revenue (R15): nhận chi nhánh, kỳ báo cáo và cách nhóm.
+-- Doanh thu dùng số phải trả do Sales tính, theo ngày thanh toán tại Việt Nam.
 CREATE FUNCTION fn_hr_revenue(p_branch text, p_from date, p_to date, p_group_by text)
 RETURNS TABLE(period date, branch_id varchar, sales_channel varchar, revenue numeric)
 LANGUAGE plpgsql STABLE AS $$

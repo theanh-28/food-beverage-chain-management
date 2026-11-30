@@ -1,5 +1,7 @@
 """Kiểm tra SQL trong schema riêng, kể cả khi Registry còn chờ leader duyệt."""
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from time import monotonic, sleep
 from pathlib import Path
 from uuid import uuid4
 
@@ -151,7 +153,8 @@ def test_analytics_reads_module_contracts(db):
     assert run(db, "analytics.dashboard", branch_id="unknown")[0]["top_product_id"] is None
 
 
-def test_branch_creation_commits_as_one_api_operation(hr_database, monkeypatch):
+@pytest.fixture
+def hr_client(hr_database, monkeypatch):
     test_settings = replace(settings, database_url=hr_database, app_mode="database")
     monkeypatch.setattr(connection, "settings", test_settings)
     monkeypatch.setattr(operations, "settings", test_settings)
@@ -162,7 +165,11 @@ def test_branch_creation_commits_as_one_api_operation(hr_database, monkeypatch):
         return replace(op, status="IMPLEMENTED")
 
     monkeypatch.setattr(operations, "get_operation", reviewed_operation)
-    client = TestClient(app)
+    return TestClient(app)
+
+
+def test_branch_creation_commits_as_one_api_operation(hr_client):
+    client = hr_client
     payload = dict(branch_id="CN1", manager=employee("NV1"), name="Chi nhánh 1",
                    phone="0123", address="HN", opened_on="2026-01-01", status="HOAT_DONG")
     bad_manager = dict(employee("NV1"), manager_id="MISSING")
@@ -175,3 +182,104 @@ def test_branch_creation_commits_as_one_api_operation(hr_database, monkeypatch):
     assert created.json()["rows"][0]["manager_id"] == "NV1"
     employees = client.post("/api/operations/hr.list_employees", json={"params": {"branch_id": "CN1"}})
     assert [row["employee_id"] for row in employees.json()["rows"]] == ["NV1"]
+
+
+def test_invalid_hr_payload_preserves_saved_data(hr_client, hr_database):
+    with psycopg.connect(hr_database, row_factory=dict_row) as conn:
+        branch(conn)
+        run(conn, "hr.save_assignment", assignment=dict(
+            employee_id="NV1", branch_id="CN1", work_date="2026-03-01",
+            start_time="08:00", end_time="10:00", task="Bán hàng"))
+        run(conn, "hr.save_permissions", employee_id="NV1", permissions=[{"permission": "SELL"}])
+
+    invalid_payloads = [
+        ("hr.save_employee", {"employee": {"employee_id": "NV1", "start_date": "tomorrow"}}),
+        ("hr.save_employee", {"employee": {"employee_id": "NV1", "start_date": "2026-02-30"}}),
+        ("hr.save_employee", {"employee": {"employee_id": "NV1", "phone": "0" * 30}}),
+        ("hr.save_branch", {"branch": {"branch_id": "CN1", "opened_on": "2026-2-1"}}),
+        ("hr.save_assignment", {"assignment": {"employee_id": "NV1", "assignment_no": 1, "end_time": "24:00"}}),
+        ("hr.save_assignment", {"assignment": {"employee_id": "NV1", "assignment_no": 1, "start_time": "08:70"}}),
+        ("hr.save_assignment", {"assignment": {"employee_id": "NV1", "assignment_no": 2**32}}),
+    ]
+    for permission in ("x" * 41, " SELL", "SELL\t"):
+        invalid_payloads.append(("hr.save_permissions", {
+            "employee_id": "NV1", "permissions": [{"permission": permission}]}))
+    for operation, params in invalid_payloads:
+        response = hr_client.post(f"/api/operations/{operation}", json={"params": params})
+        assert response.status_code == 400, response.text
+
+    with psycopg.connect(hr_database) as conn:
+        assert conn.execute("SELECT ngay_vao_lam::text, sdt_nv FROM nhan_vien").fetchone() == ("2026-01-01", "0123")
+        assert conn.execute("SELECT ngay_khai_truong::text FROM chi_nhanh").fetchone() == ("2026-01-01",)
+        assert conn.execute("SELECT gio_bat_dau::text, gio_ket_thuc::text FROM phan_cong").fetchone() == (
+            "08:00:00", "10:00:00")
+        assert conn.execute("SELECT quyen_thao_tac FROM nhan_vien_quyen").fetchone() == ("SELL",)
+        assert conn.execute(
+            "SELECT reason_code FROM fn_check_employee_permission('NV1','sell','CN1','2026-03-01 09:00+07')"
+        ).fetchone() == ("PERMISSION_DENIED",)
+
+
+@pytest.mark.parametrize("second_start, expected_numbers", [("09:00", [1]), ("10:00", [1, 2])])
+def test_concurrent_assignments(hr_database, second_start, expected_numbers):
+    with psycopg.connect(hr_database, row_factory=dict_row) as seed:
+        branch(seed)
+        branch(seed, "CN2", "NV2")
+
+    shift = dict(employee_id="NV1", work_date="2026-03-01", branch_id="CN1",
+                 start_time="08:00", end_time="10:00", task="Bán hàng")
+
+    def save_second(conn):
+        with conn.transaction():
+            conn.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            conn.execute("SET LOCAL statement_timeout = '10s'")
+            return run(conn, "hr.save_assignment",
+                       assignment=dict(shift, branch_id="CN2", start_time=second_start, end_time="12:00"))[0]
+
+    # Executor nằm ngoài hai connection để thoát lỗi vẫn giải phóng khóa trước khi đợi thread.
+    with (
+        psycopg.connect(hr_database, row_factory=dict_row) as second,
+        ThreadPoolExecutor(max_workers=1) as executor,
+        psycopg.connect(hr_database, row_factory=dict_row) as first,
+    ):
+        second_pid = second.info.backend_pid
+        with first.transaction():
+            first.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+            assert run(first, "hr.save_assignment", assignment=shift)[0]["assignment_no"] == 1
+            future = executor.submit(save_second, second)
+            deadline = monotonic() + 5
+            while first.info.backend_pid not in first.execute(
+                "SELECT pg_blocking_pids(%s) AS pids", (second_pid,)
+            ).fetchone()["pids"]:
+                assert not future.done(), "Ca thứ hai kết thúc trước khi lấy khóa nhân viên"
+                assert monotonic() < deadline, "Ca thứ hai không chờ khóa nhân viên"
+                sleep(0.01)
+
+        if len(expected_numbers) == 1:
+            with pytest.raises(psycopg.errors.RaiseException, match="ca chồng giờ"):
+                future.result(timeout=10)
+        else:
+            assert future.result(timeout=10)["assignment_no"] == 2
+
+        saved = run(first, "hr.list_assignments", employee_id="NV1")
+        assert [row["assignment_no"] for row in saved] == expected_numbers
+
+
+@pytest.mark.parametrize(("date_from", "date_to", "amounts", "orders", "low"), [
+    ("2026-03-02", None, (14, 8, 6), 1, 0),
+    (None, "2026-03-02", (12, 9, 3), 2, 1),
+    (None, None, (16, 10, 6), 2, 0),
+])
+def test_analytics_optional_dates(db, date_from, date_to, amounts, orders, low):
+    branch(db)
+    branch(db, "CN2", "NV2")
+    db.execute((MODULE / "tests/report_fixture.sql").read_text())
+    filters = dict(branch_id="CN1", date_from=date_from, date_to=date_to)
+    flow = run(db, "analytics.inventory_flow", **filters)[0]
+    assert (flow["received"], flow["consumed"], flow["remaining"]) == amounts
+    dashboard = run(db, "analytics.dashboard", **filters)[0]
+    assert dashboard["order_count"] == orders
+    assert dashboard["revenue"] == 75 * orders
+    assert dashboard["low_stock_count"] == low
+    # CN2 có một đơn đã thanh toán đang chế biến, vẫn đưa vào doanh thu.
+    total = run(db, "analytics.dashboard")[0]
+    assert (total["order_count"], total["revenue"]) == (3, 225)

@@ -8,8 +8,10 @@ Sales và Inventory gọi trong transaction xử lý giao dịch, truyền mã q
 
 ```sql
 SELECT allowed, reason_code
-FROM fn_check_employee_permission('NV01', 'BAN_HANG', 'CN01', '2026-03-02 08:30+07');
+FROM fn_check_employee_permission('NV01', 'SELL', 'CN01', '2026-03-02 08:30+07');
 ```
+
+`SELL` là mã quyền bán hàng dùng cho cả lúc cấp quyền ở HR và lúc kiểm tra ở Sales. Mã quyền phân biệt hoa thường và không có khoảng trắng đầu/cuối. Mã quyền nhập hàng tiếp tục theo thỏa thuận với Inventory.
 
 Kết quả là một dòng. Khi được phép, `reason_code` là NULL. Khi từ chối, thứ tự xét là nhân viên tồn tại → đang làm → chi nhánh tồn tại → đang hoạt động → có quyền → có ca bao phủ tại chi nhánh. Ngày và giờ tính theo Việt Nam. Ca có hiệu lực từ giờ bắt đầu đến ngay trước giờ kết thúc.
 
