@@ -1,3 +1,1 @@
--- PENDING - inventory.save_product - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: product:json theo SQL_CONTRACTS; bảng san_pham. R5,B05,B11,B13.
--- Transaction có; output product đã lưu. Không hồi tố sản phẩm đã dùng; test giá/status.
+SELECT * FROM fn_inventory_save_product(%(product)s::jsonb);

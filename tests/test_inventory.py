@@ -1,0 +1,134 @@
+from dataclasses import replace
+from pathlib import Path
+from uuid import uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
+
+from app.db import connection, registry
+from app.main import app
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULE = ROOT / "database/modules/inventory"
+
+
+@pytest.fixture
+def inventory(database_url, monkeypatch):
+    """API thật, migration và dữ liệu nằm trong schema riêng của từng test."""
+    schema = "inventory_test_" + uuid4().hex
+    url = make_conninfo(database_url, options=f"-csearch_path={schema}")
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        try:
+            with psycopg.connect(url) as conn:
+                for path in sorted((ROOT / "database/migrations").glob("00[1-3]_*.sql")):
+                    conn.execute(path.read_text())
+                conn.execute((MODULE / "inventory_objects.sql").read_text())
+                conn.execute((MODULE / "tests/fixture.sql").read_text())
+            monkeypatch.setattr(connection, "settings", replace(connection.settings, database_url=url))
+            monkeypatch.setattr(registry, "OPERATIONS", tuple(
+                replace(op, status="IMPLEMENTED") if op.module == "inventory" else op
+                for op in registry.OPERATIONS
+            ))
+            client = TestClient(app)
+
+            def run(name, *, expected=200, **params):
+                res = client.post("/api/operations/inventory." + name, json={"params": params})
+                assert res.status_code == expected, res.text
+                return res.json().get("rows", [])
+
+            yield run, url
+        finally:
+            admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+def ingredient(run, code):
+    run("save_ingredient", ingredient=dict(ingredient_id=code, name=code, unit="g", status="DANG_DUNG"))
+
+
+def product(run, code, kind="DO_UONG"):
+    run("save_product", product=dict(product_id=code, name=code, size="M", type=kind,
+                                     price=15, status="DANG_BAN"))
+
+
+def supplier(run):
+    run("save_supplier", supplier=dict(supplier_id="NCC1", name="NCC", phone="01234",
+                                       address="HN", email="test@example.test", status="HOP_TAC"))
+
+
+def test_catalog(inventory):
+    run, _ = inventory
+    ingredient(run, "NL1")
+    product(run, "SP1")
+    supplier(run)
+    run("save_supplier", supplier={"supplier_id": "NCC1", "email": None})
+    assert run("list_suppliers")[0]["phone"] == "01234"
+    assert run("list_suppliers")[0]["email"] is None
+    run("save_supplier", supplier={"supplier_id": "NCC1", "phone": None}, expected=422)
+    run("save_product", product={"product_id": "SP1", "price": -1}, expected=400)
+    run("save_product", product={"product_id": "SP1", "typo": 1}, expected=400)
+    assert run("list_products", status="NGUNG_BAN") == []
+    assert run("list_ingredients")[0]["unit"] == "g"
+    run("save_recipe", product_id="SP1", lines=[], expected=400)
+    line = {"ingredient_id": "NL1", "quantity": 2}
+    run("save_recipe", product_id="SP1", lines=[line])
+    run("save_recipe", product_id="SP1", lines=[line, line], expected=409)
+    run("save_recipe", product_id="SP1", lines=[dict(line, quantity=-1)], expected=400)
+    assert run("product_detail", product_id="SP1")[0]["quantity"] == 2
+    run("save_ingredient", ingredient={"ingredient_id": "NL1", "unit": "kg"}, expected=400)
+
+
+def test_receipts_and_stock(inventory):
+    run, url = inventory
+    ingredient(run, "NL1")
+    ingredient(run, "NL2")
+    supplier(run)
+    receipt = dict(supplier_id="NCC1", branch_id="CN1", employee_id="NV1",
+                   received_at="2026-11-01T01:00:00Z")
+    line = {"ingredient_id": "NL1", "quantity": 10, "unit_price": 3}
+    for lines, status in [([], 400), ([line, line], 409), ([dict(line, quantity=0)], 400),
+                          ([dict(line, unit_price=-1)], 400), ([dict(line, ingredient_id="MISSING")], 409)]:
+        run("create_receipt", receipt=receipt, lines=lines, expected=status)
+    for change in [dict(employee_id="NV2"), dict(branch_id="CN2"), dict(received_at="tomorrow"),
+                   dict(received_at="2026-02-30T08:00+07"), dict(received_at="2026-11-01T09:00+07")]:
+        run("create_receipt", receipt=dict(receipt, **change), lines=[line], expected=400)
+    assert run("list_receipts") == []
+    h = run("create_receipt", receipt=receipt, lines=[line, dict(line, ingredient_id="NL2")])[0]
+    assert h["line_count"] == 2
+    assert run("receipt_detail", receipt_id=h["receipt_id"])[0]["lines"] == h["lines"]
+    assert len(run("list_receipts", branch_id="CN1", date_from="2026-11-01", date_to="2026-11-01")) == 1
+    assert run("list_receipts", date_from="2026-11-02") == []
+    for code, kind in [("SP1", "DO_UONG"), ("SP2", "TOPPING")]:
+        product(run, code, kind)
+    with psycopg.connect(url) as conn:
+        conn.execute("""INSERT INTO don_hang(ma_don,thoi_diem_tao,so_phuc_vu,kenh_ban,trang_thai_don,ma_cn,ma_nv_lap)
+                        VALUES ('D1','2026-11-01 17:01+00',1,'TAI_CHO','HOAN_TAT','CN1','NV1'),
+                               ('D2','2026-11-02 10:00+07',2,'TAI_CHO','NHAP','CN1','NV1')""")
+        with pytest.raises(psycopg.errors.RaiseException), conn.transaction():
+            conn.execute("INSERT INTO dong_don VALUES ('D1',1,'SP1',1,15,NULL,NULL)")
+    run("save_recipe", product_id="SP1", lines=[dict(ingredient_id="NL1", quantity=3)])
+    run("save_recipe", product_id="SP2", lines=[dict(ingredient_id="NL1", quantity=1.5)])
+    with psycopg.connect(url) as conn:
+        conn.execute("""INSERT INTO dong_don VALUES ('D1',1,'SP1',1,15,NULL,NULL),
+                        ('D1',2,'SP2',2,4,NULL,1), ('D2',1,'SP1',1,15,NULL,NULL)""")
+    run("save_recipe", product_id="SP1", lines=[dict(ingredient_id="NL1", quantity=8)], expected=400)
+    run("save_product", product=dict(product_id="SP1", type="TOPPING"), expected=400)
+    run("save_product", product=dict(product_id="SP1", price=30))
+    run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=4)
+    run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=-0.0001, expected=400)
+    assert run("low_stock") == []
+    run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=5)
+    stock = run("list_stock", branch_id="CN1")
+    assert len(stock) == 2
+    assert stock[0]["quantity_received"] == 10 and stock[0]["quantity_consumed"] == 6
+    assert stock[0]["quantity_remaining"] == 4 and stock[0]["unit"] == "g"
+    assert run("low_stock", branch_id="CN1") == [stock[0]]
+    assert run("list_stock", branch_id="CN2") == []
+    with psycopg.connect(url) as conn:
+        values = conn.execute("""SELECT received, consumed, remaining FROM
+            fn_calculate_inventory('CN1','2026-11-02','2026-11-02') WHERE ingredient_id='NL1'""").fetchone()
+        assert values == (0, 6, 4)
+        assert conn.execute("SELECT don_gia_chot FROM dong_don WHERE ma_don='D1' AND so_dong=1").fetchone() == (15,)

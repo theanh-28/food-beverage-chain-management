@@ -1,3 +1,3 @@
--- PENDING - inventory.receipt_detail - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: receipt_id:string; bảng phieu_nhap, chi_tiet_nhap, nguyen_lieu.
--- Output header và ingredient/quantity/unit_price; R13-R14,B12; không ghi.
+SELECT r.*, coalesce(d.lines, '[]'::jsonb) AS lines
+FROM vw_inventory_receipt r LEFT JOIN vw_inventory_receipt_lines d USING (receipt_id)
+WHERE r.receipt_id = %(receipt_id)s;

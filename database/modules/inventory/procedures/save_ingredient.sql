@@ -1,3 +1,1 @@
--- PENDING - inventory.save_ingredient - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: ingredient:json theo SQL_CONTRACTS; bảng nguyen_lieu. R11,B11-B13.
--- Transaction có; output ingredient. Không đổi đơn vị nếu đã phát sinh; test lịch sử.
+SELECT * FROM fn_inventory_save_ingredient(%(ingredient)s::jsonb);

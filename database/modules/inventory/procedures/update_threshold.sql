@@ -1,3 +1,1 @@
--- PENDING - inventory.update_threshold - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: branch_id, ingredient_id:string, minimum_threshold:decimal; bảng ton.
--- R15,B05; transaction có; output cặp tồn/ngưỡng. Test ngưỡng âm và FK.
+SELECT * FROM fn_inventory_set_threshold(%(branch_id)s, %(ingredient_id)s, %(minimum_threshold)s);
