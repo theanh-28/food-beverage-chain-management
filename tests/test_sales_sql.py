@@ -50,3 +50,26 @@ def test_sales_does_not_change_foundation_migrations_or_registry():
     assert not list((ROOT / "database/migrations").glob("004_sales*.sql"))
     registry = (ROOT / "app/db/registry.py").read_text(encoding="utf-8")
     assert 'register_operation("sales.pay_order"' in registry
+
+
+def test_sales_ddl_compiles_on_postgresql(database_url):
+    import psycopg
+
+    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+    with psycopg.connect(database_url) as conn:
+        try:
+            with conn.cursor() as cur:
+                # HR owns the real implementation. This transaction-local stub lets CI
+                # compile Sales DDL before the HR migration is merged.
+                cur.execute(
+                    """
+                    CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                    """
+                )
+                cur.execute(objects)
+        finally:
+            # Keep the shared CI database clean; PostgreSQL rolls back DDL as well.
+            conn.rollback()
