@@ -92,7 +92,7 @@ $customer$;
 CREATE OR REPLACE FUNCTION fn_sales_create_draft(
     p_branch_id text, p_employee_id text, p_sales_channel text, p_customer jsonb
 ) RETURNS TABLE(order_id text, service_no integer, order_status text, created_at timestamptz)
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $create_draft$
 DECLARE v_now timestamptz;
        v_local_date date;
        v_service integer;
@@ -129,7 +129,7 @@ BEGIN
            p_branch_id,p_employee_id);
     RETURN QUERY SELECT v_id,v_service,'NHAP'::text,v_now;
 END;
-$;
+$create_draft$;
 
 -- R7/B06/B11: thêm món/topping trong đơn NHAP chưa thanh toán.
 -- Khóa đơn trước, sau đó FOR SHARE sản phẩm/cha để tuần tự hóa với Inventory FOR UPDATE.
