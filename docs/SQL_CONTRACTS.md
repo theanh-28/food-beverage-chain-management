@@ -103,7 +103,7 @@ Tiền tố: `fn_` Function, `sp_` Stored Procedure, `vw_` View, `trg_` Trigger,
 
 ### Đồng thời và người phụ trách chi nhánh
 
-`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập.
+`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập. `sales.create_draft` dùng transaction-scoped advisory lock theo `(branch_id, ngày Asia/Ho_Chi_Minh)` để cấp số phục vụ; timestamp tạo đơn và kiểm quyền HR được lấy sau khi lấy lock. Nếu phải chờ qua nửa đêm, function xác định lại ngày Việt Nam và lấy lock của ngày mới trước khi cấp số. Kiểm thử cạnh tranh cấp số bằng hai kết nối độc lập trong cùng chi nhánh/ngày.
 
 Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nhánh, có `DANG_LAM` và chưa phụ trách chi nhánh khác. Không chuyển chi nhánh hoặc xóa nhân viên phụ trách nếu chưa có người thay thế. Quy tắc này hiện là SQL nghiệp vụ HR theo R1/B02, không thay đổi DDL foundation.
 
