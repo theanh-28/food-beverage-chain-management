@@ -312,7 +312,7 @@ BEGIN
     IF d.trang_thai_don <> 'DA_XAC_NHAN' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
         RAISE EXCEPTION 'Đơn phải ở DA_XAC_NHAN và chưa thanh toán';
     END IF;
-    IF p_payment_method NOT IN ('TIEN_MAT','CHUYEN_KHOAN') THEN
+    IF p_payment_method IS NULL OR p_payment_method NOT IN ('TIEN_MAT','CHUYEN_KHOAN') THEN
         RAISE EXCEPTION 'Phương thức thanh toán không hợp lệ';
     END IF;
     IF p_reference IS NOT NULL AND
