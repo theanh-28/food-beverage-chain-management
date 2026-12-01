@@ -731,11 +731,10 @@ def test_sales_payment_lock_with_two_connections(database_url):
 
             # Inventory commits the type change first. Sales must wait, reread the
             # updated row, and reject a quantity that is invalid for the new type.
-            first_connection.execute(
+            inventory_first_order = first_connection.execute(
                 "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
                 (branch_id, employee_id),
-            )
-            inventory_first_order = first_connection.fetchone()[0]
+            ).fetchone()[0]
             first_connection.commit()
 
             inventory_connection = psycopg.connect(database_url)
@@ -795,11 +794,10 @@ def test_sales_payment_lock_with_two_connections(database_url):
 
             # Sales commits its line first. Inventory's FOR UPDATE must wait, then
             # observe the existing order line and reject a product-type change.
-            first_connection.execute(
+            sales_first_order = first_connection.execute(
                 "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
                 (branch_id, employee_id),
-            )
-            sales_first_order = first_connection.fetchone()[0]
+            ).fetchone()[0]
             first_connection.commit()
             first_connection.execute(
                 "SELECT * FROM fn_sales_add_line(%s,%s,1,NULL,NULL)",
