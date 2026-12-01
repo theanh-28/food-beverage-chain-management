@@ -65,8 +65,8 @@ BEGIN
         RAISE EXCEPTION 'Kênh bán không hợp lệ';
     END IF;
     IF jsonb_typeof(v_customer) <> 'object' OR
-       EXISTS (SELECT 1 FROM jsonb_object_keys(v_customer) k
-               WHERE k NOT IN ('name','phone','delivery_address')) THEN
+       EXISTS (SELECT 1 FROM jsonb_object_keys(v_customer) AS keys(key)
+               WHERE key NOT IN ('name','phone','delivery_address')) THEN
         RAISE EXCEPTION 'Thông tin khách hàng không đúng contract';
     END IF;
     IF p_sales_channel = 'GIAO_HANG' AND
@@ -198,7 +198,7 @@ BEGIN
     END IF;
     IF p_discount_value IS NOT NULL AND p_discount_value < 0 THEN RAISE EXCEPTION 'Giá trị giảm âm'; END IF;
     IF c IS NOT NULL AND (jsonb_typeof(c)<>'object' OR EXISTS(
-        SELECT 1 FROM jsonb_object_keys(c) k WHERE k NOT IN ('name','phone','delivery_address'))) THEN
+        SELECT 1 FROM jsonb_object_keys(c) AS keys(key) WHERE key NOT IN ('name','phone','delivery_address'))) THEN
         RAISE EXCEPTION 'Thông tin khách hàng không đúng contract';
     END IF;
     UPDATE don_hang SET
