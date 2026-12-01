@@ -373,6 +373,33 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     """
                 )
                 empty_order_id = cur.fetchone()[0]
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','GIAO_HANG',
+                        '{"name":"Valid Name","phone":"0901234567","delivery_address":"Valid Address"}'::jsonb
+                    )
+                    """
+                )
+                delivery_order_id = cur.fetchone()[0]
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_update_order(
+                        %s,NULL,NULL,NULL,
+                        '{"name":"\\t","phone":"\\n","delivery_address":"\\r"}'::jsonb
+                    )
+                    """,
+                    (delivery_order_id,),
+                    "delivery update accepted whitespace-only customer fields",
+                )
+                cur.execute(
+                    "SELECT ten_khach,sdt_khach,dia_chi_nhan FROM don_hang WHERE ma_don=%s",
+                    (delivery_order_id,),
+                )
+                assert cur.fetchone() == ("Valid Name", "0901234567", "Valid Address")
+
                 _expect_sales_error(
                     conn,
                     """
@@ -840,6 +867,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
                 deadline = time.monotonic() + 5
                 blocked_by_sales = False
                 with psycopg.connect(database_url) as monitor:
+                    monitor.execute(f"SET search_path TO {schema_sql}")
                     while time.monotonic() < deadline:
                         count = monitor.execute(
                             """
@@ -935,8 +963,8 @@ def test_sales_payment_method_contract(database_url):
                     ("CHUYEN_KHOAN", None),
                     ("CHUYEN_KHOAN", ""),
                     ("CHUYEN_KHOAN", "   "),
-                    ("CHUYEN_KHOAN", "\\t"),
-                    ("CHUYEN_KHOAN", "\\n"),
+                    ("CHUYEN_KHOAN", "\t"),
+                    ("CHUYEN_KHOAN", "\n"),
                     ("TIEN_MAT", ""),
                     ("TIEN_MAT", "  "),
                     ("TIEN_MAT", "x" * 101),
@@ -1029,6 +1057,12 @@ def test_sales_cancellation_policy(database_url):
                     (draft_order,),
                 )
                 assert cur.fetchone()[1] == "HUY"
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_CANCEL')",
+                    (draft_order,),
+                    "already cancelled order was cancelled again",
+                )
 
                 cur.execute(
                     """
@@ -1085,7 +1119,7 @@ def test_sales_cancellation_policy(database_url):
                 )
                 assert cur.fetchone() == ("DA_XAC_NHAN", "DA_THANH_TOAN")
 
-                for source_status in ("DANG_CHE_BIEN", "HOAN_TAT", "HUY"):
+                for source_status in ("DANG_CHE_BIEN", "HOAN_TAT"):
                     cur.execute(
                         """
                         SELECT * FROM fn_sales_create_draft(
@@ -1108,11 +1142,6 @@ def test_sales_cancellation_policy(database_url):
                     if source_status == "HOAN_TAT":
                         cur.execute(
                             "SELECT * FROM fn_sales_change_status(%s,'HOAN_TAT','NV_SALES_CANCEL')",
-                            (oid,),
-                        )
-                    if source_status == "HUY":
-                        cur.execute(
-                            "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_CANCEL')",
                             (oid,),
                         )
                     _expect_sales_error(
