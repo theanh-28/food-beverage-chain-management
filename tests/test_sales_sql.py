@@ -708,6 +708,56 @@ def test_sales_payment_lock_with_two_connections(database_url):
         first_connection.execute(f"SET search_path TO {schema_sql}")
         first_connection.execute("SET statement_timeout = '8s'")
         first_pid = first_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
+
+        # Hold the branch/day advisory lock in the first transaction while a
+        # second connection attempts to allocate a service number for the same day.
+        first_draft = first_connection.execute(
+            "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
+            (branch_id, employee_id),
+        ).fetchone()
+        first_service_no = first_draft[1]
+        draft_started = Event()
+        draft_executor = ThreadPoolExecutor(max_workers=1)
+
+        def create_competing_draft():
+            with psycopg.connect(database_url) as competing_connection:
+                competing_connection.execute(f"SET search_path TO {schema_sql}")
+                competing_connection.execute("SET statement_timeout = '8s'")
+                draft_started.set()
+                return competing_connection.execute(
+                    "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
+                    (branch_id, employee_id),
+                ).fetchone()
+
+        try:
+            competing_draft = draft_executor.submit(create_competing_draft)
+            assert draft_started.wait(timeout=3), "competing draft did not start"
+            deadline = time.monotonic() + 5
+            blocked_on_draft_lock = False
+            with psycopg.connect(database_url) as monitor:
+                monitor.execute(f"SET search_path TO {schema_sql}")
+                while time.monotonic() < deadline:
+                    blocked = monitor.execute(
+                        """
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE pid <> pg_backend_pid()
+                          AND wait_event_type='Lock'
+                          AND %s = ANY(pg_blocking_pids(pid))
+                        """,
+                        (first_pid,),
+                    ).fetchone()[0]
+                    if blocked:
+                        blocked_on_draft_lock = True
+                        break
+                    time.sleep(0.05)
+            assert blocked_on_draft_lock, "concurrent draft did not wait for branch/day advisory lock"
+            first_connection.commit()
+            competing_row = competing_draft.result(timeout=5)
+            assert competing_row[1] == first_service_no + 1
+            assert competing_row[0] != first_draft[0]
+        finally:
+            draft_executor.shutdown(wait=True, cancel_futures=True)
+
         second_started = Event()
         executor = ThreadPoolExecutor(max_workers=1)
         second_payment = None
