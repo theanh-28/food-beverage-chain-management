@@ -864,16 +864,23 @@ def test_sales_payment_lock_with_two_connections(database_url):
             executor.shutdown(wait=True, cancel_futures=True)
 
     finally:
-        with psycopg.connect(database_url) as cleanup_conn:
-            cleanup_conn.execute("SET CONSTRAINTS ALL DEFERRED")
-            if order_id is not None:
-                cleanup_conn.execute("DELETE FROM dong_don WHERE ma_don=%s", (order_id,))
-                cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
-            cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv=%s", (employee_id,))
-            cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn=%s", (branch_id,))
-            cleanup_conn.execute(
-                "DELETE FROM san_pham WHERE ma_sp IN (%s,%s,%s)",
-                (product_id, inventory_first_product, sales_first_product),
-            )
-        with psycopg.connect(database_url, autocommit=True) as admin:
-            admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
+        try:
+            with psycopg.connect(database_url) as cleanup_conn:
+                cleanup_conn.execute("SET CONSTRAINTS ALL DEFERRED")
+                for fixture_order in (order_id, inventory_first_order, sales_first_order):
+                    if fixture_order is not None:
+                        cleanup_conn.execute(
+                            "DELETE FROM dong_don WHERE ma_don=%s", (fixture_order,)
+                        )
+                        cleanup_conn.execute(
+                            "DELETE FROM don_hang WHERE ma_don=%s", (fixture_order,)
+                        )
+                cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv=%s", (employee_id,))
+                cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn=%s", (branch_id,))
+                cleanup_conn.execute(
+                    "DELETE FROM san_pham WHERE ma_sp IN (%s,%s,%s)",
+                    (product_id, inventory_first_product, sales_first_product),
+                )
+        finally:
+            with psycopg.connect(database_url, autocommit=True) as admin:
+                admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
