@@ -5,7 +5,6 @@ from uuid import uuid4
 import psycopg
 from fastapi.testclient import TestClient
 
-from app import db
 from app.config import Settings
 from app.db import registry
 from app.main import app
