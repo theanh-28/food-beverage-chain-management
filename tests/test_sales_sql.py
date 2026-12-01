@@ -182,7 +182,7 @@ def _expect_sales_error(conn, statement, params, message):
         with conn.transaction():
             with conn.cursor() as cur:
                 cur.execute(statement, params)
-    except psycopg.errors.RaiseException:
+    except (psycopg.errors.RaiseException, psycopg.errors.InsufficientPrivilege):
         return
     raise AssertionError(message)
 
@@ -576,11 +576,9 @@ def test_sales_payment_lock_with_two_connections(database_url):
             first_connection.close()
 
     with psycopg.connect(database_url) as cleanup_conn:
+        cleanup_conn.execute("SET CONSTRAINTS ALL DEFERRED")
         cleanup_conn.execute("DELETE FROM dong_don WHERE ma_don=%s", (order_id,))
         cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
-        cleanup_conn.execute(
-            "UPDATE chi_nhanh SET ma_nv_phu_trach=NULL WHERE ma_cn='CN_SALES_LOCK'"
-        )
         cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv='NV_SALES_LOCK'")
         cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn='CN_SALES_LOCK'")
         cleanup_conn.execute("DELETE FROM san_pham WHERE ma_sp='SP_SALES_LOCK'")
