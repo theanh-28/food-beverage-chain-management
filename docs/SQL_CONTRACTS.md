@@ -48,8 +48,8 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `sales.delete_line` `procedures/delete_line.sql` | `order_id`, `line_no` | `order_id`, `line_no`, `deleted:boolean` | R7,B11; transaction có; từ chối xóa dòng đồ uống còn topping, phải xóa topping trước. |
 | `sales.update_order` `procedures/update_order.sql` | `order_id`, `sales_channel?`, `discount_type?`, `discount_value?`, `customer?` | `order_id`, `sales_channel`, `discount_type`, `discount_value`, `actual_discount`, `amount_due` | R6,R8,R10,B08-B11; transaction có; chỉ đổi kênh khi `NHAP`, sau đó áp dụng B09. |
 | `sales.confirm_order` `procedures/confirm_order.sql` | `order_id`, `employee_id` | `order_id`, `order_status`, `confirmed_at?`, `merchandise_amount`, `actual_discount`, `amount_due` | R7,R9,R10,B02,B06,B11; transaction có; chốt giá và có món chính. |
-| `sales.pay_order` `procedures/pay_order.sql` | `order_id`, `payment_method`, `reference?` | `order_id`, `payment_status`, `paid_at`, `amount_due` | R9-R10,B10-B11; transaction/locking có: khóa đúng đơn, kiểm `DA_XAC_NHAN` và chưa thanh toán trong cùng transaction. |
-| `sales.change_status` `procedures/change_status.sql` | `order_id`, `status`, `employee_id` | `order_id`, `order_status`, `payment_status` | R9,B02,B10-B11; transaction có; chỉ luồng hợp lệ nháp/xác nhận/chế biến/hoàn tất/hủy. |
+| `sales.pay_order` `procedures/pay_order.sql` | `order_id`, `payment_method`, `reference?` | `order_id`, `payment_status`, `paid_at`, `amount_due` | R9-R10,B10-B11; transaction/locking có: khóa đúng đơn, kiểm `DA_XAC_NHAN` và chưa thanh toán; chỉ `TIEN_MAT`/`CHUYEN_KHOAN`, reference theo D2-01. |
+| `sales.change_status` `procedures/change_status.sql` | `order_id`, `status`, `employee_id` | `order_id`, `order_status`, `payment_status` | R9,B02,B10-B11; transaction có; chỉ hủy `NHAP`/`DA_XAC_NHAN` chưa thanh toán; chuyển chế biến/hoàn tất phải đã thanh toán (D2-02). |
 
 ## Inventory - Lê Nguyễn Trung Kiên
 
@@ -111,8 +111,16 @@ Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nh
 
 Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. Thành viên gửi DDL đề xuất trong PR; leader đặt tên `NNN_mo_ta.sql`, review dependency/checksum rồi merge. Không sửa migration đã áp dụng.
 
+### Quyết định Sales đã được leader phê duyệt
+
+Các quyết định dưới đây đã được leader xác nhận trong PR #9; đây là quyết định nghiệp vụ, không đồng nghĩa DDL đã được cấp migration hoặc PR đã được nghiệm thu/merge.
+
+1. **D2-01 – Phương thức thanh toán:** chỉ nhận chính xác `TIEN_MAT` và `CHUYEN_KHOAN` (phân biệt hoa thường, không chấp nhận khoảng trắng đầu/cuối). `TIEN_MAT` cho phép `reference=NULL`; nếu có reference thì phải không rỗng/không chỉ whitespace và tối đa 100 ký tự. `CHUYEN_KHOAN` bắt buộc reference không chỉ whitespace, tối đa 100 ký tự. Không tích hợp cổng/ngân hàng.
+2. **D2-02 – Hủy đơn:** chỉ hủy `NHAP` hoặc `DA_XAC_NHAN` khi `CHUA_THANH_TOAN`. Không hủy đơn đã thanh toán, đang chế biến, hoàn tất hoặc đã hủy. Vẫn kiểm quyền `SELL` và khóa dòng đơn.
+3. **D2-03 – Phạm vi MVP:** mỗi đơn chỉ có một lần thanh toán thành công và một phương thức; chống thanh toán trùng. Split payment và refund toàn phần/một phần được DEFERRED, không thay đổi schema trong PR này.
+
 ### Điểm còn cần thống nhất khi triển khai
 
 1. Cột `path` của `hr.management_tree` dùng `text`, `text[]` hay JSON; các cột `employee_id`, `manager_id`, `depth` đã chốt.
 2. Quy tắc thay thế/cập nhật chênh lệch công thức trong `inventory.save_recipe`; contract hiện yêu cầu kết quả cuối cùng có ít nhất một dòng.
-3. Cấu trúc `reference` theo từng phương thức thanh toán, vì PDF chỉ cho phép NULL với tiền mặt mà không định nghĩa miền phương thức.
+3. Phân kỳ tiêu hao nguyên liệu giữa Sales/Inventory/Analytics là quyết định riêng, chưa nằm trong phê duyệt D2 ở PR #9.
