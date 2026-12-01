@@ -99,6 +99,18 @@ def test_sales_happy_path_and_order_totals(database_url):
                 order_id, _, status, _ = cur.fetchone()
                 assert status == "NHAP"
 
+                # A drink line must have quantity exactly one.
+                try:
+                    with conn.transaction():
+                        cur.execute(
+                            "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_TEST',2,NULL,NULL)",
+                            (order_id,),
+                        )
+                except psycopg.errors.RaiseException:
+                    pass
+                else:
+                    raise AssertionError("a drink line with quantity 2 was accepted")
+
                 cur.execute(
                     """
                     SELECT * FROM fn_sales_add_line(
@@ -134,6 +146,18 @@ def test_sales_happy_path_and_order_totals(database_url):
                 payment = cur.fetchone()
                 assert payment[1] == "DA_THANH_TOAN"
                 assert payment[3] == 90
+
+                # The row lock/state check must prevent a second payment.
+                try:
+                    with conn.transaction():
+                        cur.execute(
+                            "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                            (order_id,),
+                        )
+                except psycopg.errors.RaiseException:
+                    pass
+                else:
+                    raise AssertionError("duplicate payment was accepted")
 
                 cur.execute(
                     "SELECT * FROM fn_sales_change_status(%s,'DANG_CHE_BIEN','NV_SALES_TEST')",
