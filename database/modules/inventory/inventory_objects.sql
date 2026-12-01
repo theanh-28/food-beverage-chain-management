@@ -1,7 +1,22 @@
 -- Migration đề xuất cho issue #2. Leader cấp số trước khi tích hợp.
+-- So khớp dữ liệu JSON với kiểu và kích thước cột trước khi ép kiểu.
+-- PostgreSQL làm tròn numeric(14,s) trước khi kiểm tra phần nguyên.
+CREATE FUNCTION fn_inventory_check_amount(amount numeric, decimals integer)
+RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+    IF abs(round(amount, decimals)) >= power(10::numeric, 14 - decimals) THEN
+        RAISE EXCEPTION 'Giá trị vượt giới hạn numeric(14,%)', decimals;
+    END IF;
+END;
+$$;
+
 CREATE FUNCTION fn_inventory_validate(data jsonb, fields text[], numbers text[] DEFAULT '{}')
 RETURNS void LANGUAGE plpgsql AS $$
-DECLARE k text; v jsonb;
+DECLARE
+    k text; v jsonb;
+    limits CONSTANT jsonb := '{"product_id":20,"ingredient_id":20,"supplier_id":20,
+        "branch_id":20,"employee_id":20,"status":20,"type":20,"phone":20,
+        "size":30,"unit":30,"name":160,"email":254}';
 BEGIN
     IF jsonb_typeof(data) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'Cần một object'; END IF;
     FOR k, v IN SELECT * FROM jsonb_each(data) LOOP
@@ -9,10 +24,18 @@ BEGIN
         IF jsonb_typeof(v) <> 'null' AND jsonb_typeof(v) <>
             (CASE WHEN k = ANY(numbers) THEN 'number' ELSE 'string' END)
         THEN RAISE EXCEPTION 'Sai kiểu dữ liệu: %', k; END IF;
+        IF char_length(data->>k) > (limits->>k)::int THEN
+            RAISE EXCEPTION 'Trường % vượt độ dài cho phép', k;
+        END IF;
+        IF k = ANY(numbers) THEN
+            PERFORM fn_inventory_check_amount((data->>k)::numeric,
+                CASE WHEN k = 'quantity' THEN 3 ELSE 2 END);
+        END IF;
     END LOOP;
 END;
 $$;
 
+-- Các view danh mục dùng tên trường của Registry và giữ kiểu cột của bảng gốc.
 CREATE VIEW vw_inventory_product AS
 SELECT ma_sp AS product_id,
        ten_mon AS name,
@@ -23,6 +46,7 @@ SELECT ma_sp AS product_id,
        gia_ban AS price
 FROM san_pham;
 
+-- Ba hàm lưu danh mục gộp JSON với hàng cũ: trường vắng giữ nguyên, JSON null xóa giá trị nếu cột cho phép.
 CREATE FUNCTION fn_inventory_save_product(data jsonb) RETURNS vw_inventory_product
 LANGUAGE plpgsql AS $$
 DECLARE old_row vw_inventory_product; item vw_inventory_product;
@@ -137,6 +161,8 @@ BEGIN
 END;
 $$;
 
+-- Khóa FOR UPDATE xung đột với FOR KEY SHARE của Sales. Kiểm tra lại lịch sử sau khi có khóa.
+-- Thay toàn bộ công thức trong cùng giao dịch để Sales luôn thấy một công thức hoàn chỉnh.
 CREATE FUNCTION fn_inventory_save_recipe(p_product text, items jsonb)
 RETURNS TABLE(product_id text, line_count integer, updated boolean) LANGUAGE plpgsql AS $$
 BEGIN
@@ -171,6 +197,7 @@ SELECT so_phieu AS receipt_id, thoi_diem_nhap AS received_at, ma_ncc AS supplier
        ma_cn AS branch_id, ma_nv_nhan AS employee_id, ghi_chu_nhap AS note
 FROM phieu_nhap;
 
+-- Gom các dòng theo phiếu; giữ số lượng và đơn giá tại lần nhập.
 CREATE VIEW vw_inventory_receipt_lines AS
 SELECT d.so_phieu AS receipt_id, count(*)::int AS line_count,
        jsonb_agg(jsonb_build_object(
@@ -180,6 +207,7 @@ SELECT d.so_phieu AS receipt_id, count(*)::int AS line_count,
 FROM chi_tiet_nhap d JOIN nguyen_lieu n USING (ma_nl)
 GROUP BY d.so_phieu;
 
+-- Số phiếu cấp riêng cho mỗi lần thử; rollback hoàn tác header và lines nhưng không thu hồi số sequence.
 CREATE SEQUENCE seq_inventory_receipt MAXVALUE 999999999999999999;
 CREATE FUNCTION fn_inventory_create_receipt(data jsonb, items jsonb)
 RETURNS TABLE(receipt_id text, received_at timestamptz, line_count integer, lines jsonb)
@@ -219,12 +247,14 @@ $$;
 CREATE FUNCTION fn_calculate_inventory(p_branch text, date_from date, date_to date)
 RETURNS TABLE(branch_id text, ingredient_id text, received numeric, consumed numeric, remaining numeric, unit text)
 LANGUAGE sql STABLE AS $$
+    -- Ba nguồn phát sinh: nhập kho, tiêu hao từng dòng bán (gồm topping) và cặp đã đặt ngưỡng dù chưa phát sinh.
     WITH movements AS (
         SELECT p.ma_cn, d.ma_nl, (p.thoi_diem_nhap AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day,
                d.so_luong_nhap AS incoming, 0::numeric AS outgoing
         FROM phieu_nhap p JOIN chi_tiet_nhap d USING (so_phieu)
         WHERE p_branch IS NULL OR p.ma_cn = p_branch
         UNION ALL
+        -- Tạm phân kỳ theo ngày tạo đơn tại Việt Nam, chờ thống nhất với Sales/Analytics.
         SELECT o.ma_cn, c.ma_nl, (o.thoi_diem_tao AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
                0, d.so_luong * c.dinh_luong
         FROM don_hang o JOIN dong_don d USING (ma_don) JOIN cong_thuc c USING (ma_sp)
@@ -232,6 +262,7 @@ LANGUAGE sql STABLE AS $$
         UNION ALL
         SELECT ma_cn, ma_nl, NULL::date, 0, 0 FROM ton WHERE p_branch IS NULL OR ma_cn = p_branch
     )
+    -- date_to giới hạn toàn bộ phát sinh; date_from chỉ giới hạn nhập/tiêu hao để tồn cuối kỳ còn số dư đầu kỳ.
     SELECT m.ma_cn::text, m.ma_nl::text,
            coalesce(sum(incoming) FILTER (WHERE date_from IS NULL OR day >= date_from), 0),
            coalesce(sum(outgoing) FILTER (WHERE date_from IS NULL OR day >= date_from), 0),
@@ -241,6 +272,7 @@ LANGUAGE sql STABLE AS $$
     GROUP BY m.ma_cn, m.ma_nl, n.don_vi_tinh;
 $$;
 
+-- Hiện kho dùng ngưỡng 0 nếu chưa cấu hình; quy ước dùng chung với HR đang chờ duyệt.
 CREATE VIEW vw_inventory_stock AS
 SELECT i.branch_id, i.ingredient_id, i.unit, i.received AS quantity_received,
        i.consumed AS quantity_consumed, i.remaining AS quantity_remaining,
@@ -252,6 +284,10 @@ LEFT JOIN ton t ON t.ma_cn = i.branch_id AND t.ma_nl = i.ingredient_id;
 CREATE FUNCTION fn_inventory_set_threshold(p_branch text, p_ingredient text, p_minimum numeric)
 RETURNS TABLE(branch_id text, ingredient_id text, minimum_threshold numeric) LANGUAGE plpgsql AS $$
 BEGIN
+    PERFORM fn_inventory_check_amount(p_minimum, 3);
+    IF char_length(p_branch) > 20 OR char_length(p_ingredient) > 20 THEN
+        RAISE EXCEPTION 'Mã chi nhánh hoặc nguyên liệu quá dài';
+    END IF;
     IF p_minimum < 0 THEN RAISE EXCEPTION 'Ngưỡng tồn phải không âm'; END IF;
     RETURN QUERY
         INSERT INTO ton(ma_cn, ma_nl, nguong_toi_thieu) VALUES (p_branch, p_ingredient, p_minimum)

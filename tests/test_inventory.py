@@ -1,5 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic, sleep
 from uuid import uuid4
 
 import psycopg
@@ -131,4 +133,98 @@ def test_receipts_and_stock(inventory):
         values = conn.execute("""SELECT received, consumed, remaining FROM
             fn_calculate_inventory('CN1','2026-11-02','2026-11-02') WHERE ingredient_id='NL1'""").fetchone()
         assert values == (0, 6, 4)
+        for start, end, expected in [
+            (None, "2026-11-01", (10, 0, 10)),
+            ("2026-11-02", None, (0, 6, 4)),
+        ]:
+            amounts = conn.execute("""SELECT received, consumed, remaining FROM
+                fn_calculate_inventory('CN1', %s, %s) WHERE ingredient_id='NL1'""",
+                                   (start, end)).fetchone()
+            assert amounts == expected
         assert conn.execute("SELECT don_gia_chot FROM dong_don WHERE ma_don='D1' AND so_dong=1").fetchone() == (15,)
+
+
+def test_input_limits_and_receipt_rollback(inventory):
+    run, _ = inventory
+    product(run, "SP1")
+    maximum_name = "Đ" * 160
+    run("save_product", product={"product_id": "SP1", "name": maximum_name})
+    for change in [{"name": maximum_name + "x"}, {"price": 10**12}]:
+        run("save_product", product={"product_id": "SP1", **change}, expected=400)
+    row = run("list_products")[0]
+    assert (row["name"], row["price"]) == (maximum_name, 15)
+
+    supplier(run)
+    ingredient(run, "NL1")
+    ingredient(run, "NL2")
+    line = dict(ingredient_id="NL1", quantity=1, unit_price=10)
+    receipt = dict(supplier_id="NCC1", branch_id="CN1", employee_id="NV1",
+                   received_at="2026-11-01T08:00+07")
+    saved = run("create_receipt", receipt=receipt, lines=[line])[0]
+    for change in [{"quantity": 10**11}, {"unit_price": 10**12}]:
+        invalid = dict(line, ingredient_id="NL2", **change)
+        run("create_receipt", receipt=receipt, lines=[line, invalid], expected=400)
+    assert [r["receipt_id"] for r in run("list_receipts")] == [saved["receipt_id"]]
+    assert run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"] == saved["lines"]
+    run("update_threshold", branch_id="CN1", ingredient_id="NL1",
+        minimum_threshold="99999999999.9995", expected=400)
+
+
+@pytest.mark.parametrize("sale_first", [True, False], ids=["sale-first", "recipe-first"])
+def test_first_sale_and_recipe_lock(inventory, sale_first):
+    run, url = inventory
+    product(run, "SP1")
+    ingredient(run, "NL1")
+    ingredient(run, "NL2")
+    run("save_recipe", product_id="SP1", lines=[dict(ingredient_id="NL1", quantity=2)])
+    with psycopg.connect(url) as setup:
+        setup.execute("""INSERT INTO don_hang
+            (ma_don,thoi_diem_tao,so_phuc_vu,kenh_ban,trang_thai_don,ma_cn,ma_nv_lap)
+            VALUES ('D1',now(),1,'TAI_CHO','HOAN_TAT','CN1','NV1')""")
+    sale = "INSERT INTO dong_don VALUES ('D1',1,'SP1',1,15,NULL,NULL)"
+    recipe = """SELECT * FROM fn_inventory_save_recipe('SP1',
+        '[{"ingredient_id":"NL1","quantity":4},{"ingredient_id":"NL2","quantity":3}]')"""
+    first, second = (sale, recipe) if sale_first else (recipe, sale)
+    with psycopg.connect(url) as writer, psycopg.connect(url) as waiter:
+        writer.execute(first)
+        waiter.execute("SET LOCAL statement_timeout = '10s'")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(waiter.execute, second)
+            try:
+                deadline = monotonic() + 5
+                while True:
+                    blockers = writer.execute("SELECT pg_blocking_pids(%s)",
+                                              (waiter.info.backend_pid,)).fetchone()[0]
+                    if writer.info.backend_pid in blockers:
+                        break
+                    assert not future.done() and monotonic() < deadline, "Thiếu khóa giữa Sales và Inventory"
+                    sleep(0.01)
+            finally:
+                writer.commit()
+            if sale_first:
+                with pytest.raises(psycopg.errors.RaiseException, match="đã có dòng đơn"):
+                    future.result(timeout=5)
+                waiter.rollback()
+            else:
+                future.result(timeout=5)
+    consumed = {row["ingredient_id"]: row["quantity_consumed"] for row in run("list_stock")}
+    assert consumed == ({"NL1": 2} if sale_first else {"NL1": 4, "NL2": 3})
+
+
+def test_history_and_configured_threshold(inventory):
+    run, _ = inventory
+    supplier(run)
+    ingredient(run, "NL1")
+    product(run, "SP1")
+    run("save_recipe", product_id="SP1", lines=[dict(ingredient_id="NL1", quantity=1)])
+    receipt = dict(supplier_id="NCC1", branch_id="CN1", employee_id="NV1",
+                   received_at="2026-11-01T08:00+07")
+    saved = run("create_receipt", receipt=receipt,
+                lines=[dict(ingredient_id="NL1", quantity=5, unit_price=2)])[0]
+    run("save_supplier", supplier={"supplier_id": "NCC1", "status": "NGUNG_HOP_TAC"})
+    run("save_ingredient", ingredient={"ingredient_id": "NL1", "status": "NGUNG_DUNG"})
+    assert run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"] == saved["lines"]
+    assert run("product_detail", product_id="SP1")[0]["quantity"] == 1
+    for threshold, below in [(0, False), (5, False), (6, True)]:
+        run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=threshold)
+        assert run("list_stock", branch_id="CN1")[0]["below_threshold"] is below

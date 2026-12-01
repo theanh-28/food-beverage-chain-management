@@ -16,3 +16,9 @@ Hàm `fn_calculate_inventory(p_branch text, date_from date, date_to date)` trả
 Tiêu hao bằng số lượng của **từng dòng** (gồm topping) nhân với định lượng công thức của mã sản phẩm. Chỉ lấy đơn ở trạng thái HOAN_TAT. Kỳ tính cả ngày đầu và cuối theo giờ Việt Nam. Schema hiện chỉ có thời điểm tạo đơn và thanh toán, vì vậy module dùng ngày tạo của đơn đã hoàn tất để phân kỳ tiêu hao. Leader cần duyệt quy ước này cho Analytics. Tồn cuối kỳ gồm cả lượng trước ngày đầu kỳ. Cảnh báo khi tồn nhỏ hơn ngưỡng.
 
 Các hàm dùng chung và trigger cài một lần qua migration. File `tests/fixture.sql` chỉ dành cho schema kiểm thử và mô phỏng kết quả của HR.
+
+## Quyết định còn chờ trong review #8
+
+- R-01: hàm nhập hiện kiểm mã tồn tại và quyền HR. Leader cần chốt riêng việc dùng nhà cung cấp ngừng hợp tác và nguyên liệu ngừng dùng cho phiếu mới. Phiếu và công thức đã lập vẫn phải đọc được sau khi đổi trạng thái.
+- R-02: nếu tồn âm và chưa có dòng TON, kho hiện báo dưới ngưỡng 0 còn dashboard HR chỉ xét cặp đã cấu hình. Sau khi thống nhất với HR, kiểm thử hai màn hình với cùng chi nhánh và kỳ báo cáo.
+- Trước khi cấp migration, đối chiếu mã phiếu cũ với sequence, rà dòng bán thiếu công thức và trình phương án xử lý dữ liệu lịch sử. Kiểm tra thứ tự cài quyền HR, object Inventory, Sales/Analytics và thử khôi phục trên dữ liệu đại diện. Registry chờ nghiệm thu tích hợp.
