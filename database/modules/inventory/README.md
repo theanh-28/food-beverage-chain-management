@@ -19,6 +19,26 @@ Các hàm dùng chung và trigger cài một lần qua migration. File `tests/fi
 
 ## Quyết định còn chờ trong review #8
 
-- R-01: hàm nhập hiện kiểm mã tồn tại và quyền HR. Leader cần chốt riêng việc dùng nhà cung cấp ngừng hợp tác và nguyên liệu ngừng dùng cho phiếu mới. Phiếu và công thức đã lập vẫn phải đọc được sau khi đổi trạng thái.
-- R-02: nếu tồn âm và chưa có dòng TON, kho hiện báo dưới ngưỡng 0 còn dashboard HR chỉ xét cặp đã cấu hình. Sau khi thống nhất với HR, kiểm thử hai màn hình với cùng chi nhánh và kỳ báo cáo.
+### R-01 — Mã ngừng sử dụng trên phiếu nhập mới
+
+Hiện hàm tạo phiếu kiểm tra quyền HR và sự tồn tại của mã. Nhờ nhóm trưởng chọn **cho phép** hoặc **từ chối tạo phiếu** cho từng trường hợp dưới đây, giả sử các điều kiện khác đều hợp lệ.
+
+| Trường hợp | Quyết định của nhóm trưởng |
+|---|---|
+| Nhà cung cấp đã chuyển sang `NGUNG_HOP_TAC`, mọi nguyên liệu vẫn đang dùng | Chờ chốt |
+| Nhà cung cấp đang hợp tác, một dòng phiếu có nguyên liệu `NGUNG_DUNG` | Chờ chốt |
+
+Quyết định áp dụng cho phiếu mới. Phiếu và công thức lịch sử vẫn cần tra cứu được sau khi đổi trạng thái.
+
+### R-02 — Cảnh báo khi chưa đặt ngưỡng tồn
+
+Ví dụ một chi nhánh còn **−3 g** nguyên liệu và chưa có dòng `TON` cho nguyên liệu đó. Màn hình kho hiện báo dưới ngưỡng 0, còn dashboard HR bỏ qua cặp chi nhánh và nguyên liệu này. Nhờ nhóm trưởng thống nhất với HR và chọn quy tắc cho cả hai màn hình.
+
+- **A.** Dùng ngưỡng mặc định 0. Cả hai màn hình đều cảnh báo trong ví dụ trên.
+- **B.** Chỉ cảnh báo khi đã đặt ngưỡng. Cả hai màn hình đều bỏ qua cảnh báo trong ví dụ trên.
+
+**Quyết định của nhóm trưởng:** Chờ chọn A hoặc B. Khi đã chốt, đối chiếu hai màn hình với cùng chi nhánh và kỳ báo cáo cho ba trường hợp: tồn âm chưa đặt ngưỡng, tồn âm với ngưỡng 0 đã đặt và tồn đúng bằng ngưỡng.
+
+### Chuẩn bị migration
+
 - Trước khi cấp migration, đối chiếu mã phiếu cũ với sequence, rà dòng bán thiếu công thức và trình phương án xử lý dữ liệu lịch sử. Kiểm tra thứ tự cài quyền HR, object Inventory, Sales/Analytics và thử khôi phục trên dữ liệu đại diện. Registry chờ nghiệm thu tích hợp.
