@@ -2,7 +2,6 @@
 -- Các function dưới đây được gọi bởi file operation runtime; không chạy DDL trong request.
 
 CREATE SEQUENCE IF NOT EXISTS seq_sales_order_id;
-CREATE SEQUENCE IF NOT EXISTS seq_sales_service_no;
 
 CREATE OR REPLACE FUNCTION fn_calculate_order_totals(p_order_id text)
 RETURNS TABLE (
@@ -106,6 +105,9 @@ BEGIN
     SELECT * INTO p FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN';
     IF NOT FOUND THEN RAISE EXCEPTION 'Sản phẩm không tồn tại hoặc ngừng bán'; END IF;
     IF p_quantity IS NULL OR p_quantity <= 0 THEN RAISE EXCEPTION 'Số lượng phải dương'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM cong_thuc WHERE ma_sp=p_product_id) THEN
+        RAISE EXCEPTION 'Sản phẩm chưa có công thức nguyên liệu';
+    END IF;
     IF p.loai_sp='DO_UONG' AND (p_quantity <> 1 OR p_parent_line IS NOT NULL) THEN
         RAISE EXCEPTION 'Mỗi dòng đồ uống chỉ có số lượng 1 và không có dòng cha';
     ELSIF p.loai_sp='DO_AN_VAT' AND p_parent_line IS NOT NULL THEN
