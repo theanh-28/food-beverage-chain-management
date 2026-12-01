@@ -56,10 +56,10 @@ CREATE OR REPLACE FUNCTION fn_sales_create_draft(
 ) RETURNS TABLE(order_id text, service_no integer, order_status text, created_at timestamptz)
 LANGUAGE plpgsql AS $$
 DECLARE v_now timestamptz := clock_timestamp();
-DECLARE v_local_date date;
-DECLARE v_service integer;
-DECLARE v_id text;
-DECLARE v_customer jsonb := COALESCE(p_customer, '{}'::jsonb);
+       v_local_date date;
+       v_service integer;
+       v_id text;
+       v_customer jsonb := COALESCE(p_customer, '{}'::jsonb);
 BEGIN
     IF p_sales_channel NOT IN ('TAI_CHO','MANG_DI','GIAO_HANG') THEN
         RAISE EXCEPTION 'Kênh bán không hợp lệ';
@@ -96,7 +96,7 @@ CREATE OR REPLACE FUNCTION fn_sales_add_line(
 ) RETURNS TABLE(order_id text,line_no integer,product_id text,quantity integer,parent_line integer,order_status text)
 LANGUAGE plpgsql AS $$
 DECLARE d don_hang%ROWTYPE; p san_pham%ROWTYPE; parent_product san_pham%ROWTYPE;
-DECLARE v_line integer;
+       v_line integer;
 BEGIN
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
@@ -180,7 +180,7 @@ CREATE OR REPLACE FUNCTION fn_sales_update_order(
 ) RETURNS TABLE(order_id text,sales_channel text,discount_type text,discount_value numeric,actual_discount numeric,amount_due numeric)
 LANGUAGE plpgsql AS $$
 DECLARE d don_hang%ROWTYPE; c jsonb := p_customer;
-DECLARE totals record;
+       totals record;
 BEGIN
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
