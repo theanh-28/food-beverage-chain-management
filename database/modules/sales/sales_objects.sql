@@ -123,7 +123,7 @@ BEGIN
     SELECT COALESCE(max(so_dong),0)+1 INTO v_line FROM dong_don WHERE ma_don=p_order_id;
     INSERT INTO dong_don(ma_don,so_dong,ma_sp,so_luong,don_gia_chot,ghi_chu_mon,so_dong_cha)
     VALUES(p_order_id,v_line,p_product_id,p_quantity,p.gia_ban,p_note,p_parent_line);
-    RETURN QUERY SELECT p_order_id,v_line,p_product_id,p_quantity,p_parent_line,d.trang_thai_don;
+    RETURN QUERY SELECT p_order_id,v_line,p_product_id,p_quantity,p_parent_line,d.trang_thai_don::text;
 END;
 $$;
 
@@ -148,7 +148,7 @@ BEGIN
     UPDATE dong_don SET so_luong=COALESCE(p_quantity,so_luong),
                         ghi_chu_mon=COALESCE(p_note,ghi_chu_mon)
     WHERE ma_don=p_order_id AND so_dong=p_line_no;
-    RETURN QUERY SELECT x.ma_don,x.so_dong,x.ma_sp,x.so_luong,x.so_dong_cha,d.trang_thai_don
+    RETURN QUERY SELECT x.ma_don::text,x.so_dong,x.ma_sp::text,x.so_luong,x.so_dong_cha,d.trang_thai_don::text
     FROM dong_don x WHERE x.ma_don=p_order_id AND x.so_dong=p_line_no;
 END;
 $$;
@@ -220,7 +220,7 @@ BEGIN
     IF d.loai_giam='KHONG_GIAM' AND d.gia_tri_giam<>0 THEN RAISE EXCEPTION 'KHONG_GIAM phải có giá trị 0'; END IF;
     IF d.loai_giam='PHAN_TRAM' AND d.gia_tri_giam>100 THEN RAISE EXCEPTION 'Phần trăm giảm không được vượt 100'; END IF;
     SELECT * INTO totals FROM fn_calculate_order_totals(p_order_id);
-    RETURN QUERY SELECT p_order_id,d.kenh_ban,d.loai_giam,d.gia_tri_giam,totals.actual_discount,totals.amount_due;
+    RETURN QUERY SELECT p_order_id,d.kenh_ban::text,d.loai_giam::text,d.gia_tri_giam,totals.actual_discount,totals.amount_due;
 END;
 $$;
 
@@ -286,6 +286,6 @@ BEGIN
         RAISE EXCEPTION 'Không thể hủy đơn đã thanh toán, hoàn tất hoặc đã hủy';
     END IF;
     UPDATE don_hang SET trang_thai_don=p_status WHERE ma_don=p_order_id;
-    RETURN QUERY SELECT p_order_id,p_status,d.trang_thai_tt;
+    RETURN QUERY SELECT p_order_id,p_status,d.trang_thai_tt::text;
 END;
 $$;
