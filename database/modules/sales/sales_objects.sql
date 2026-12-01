@@ -88,12 +88,12 @@ $customer$;
 
 -- R6/B02/B09: tạo đơn NHAP, xác thực quyền SELL và thông tin giao hàng.
 -- Advisory lock theo chi nhánh-ngày bảo vệ số phục vụ; sequence cấp mã đơn không trùng.
--- v_now được ghi nhận tại lúc bắt đầu request; thời điểm nghiệp vụ truyền sang HR cùng giá trị.
+-- Timestamp và quyền được xác định sau khi lấy lock để không dùng nhầm ngày/ca nếu phải chờ qua nửa đêm.
 CREATE OR REPLACE FUNCTION fn_sales_create_draft(
     p_branch_id text, p_employee_id text, p_sales_channel text, p_customer jsonb
 ) RETURNS TABLE(order_id text, service_no integer, order_status text, created_at timestamptz)
-LANGUAGE plpgsql AS $$
-DECLARE v_now timestamptz := clock_timestamp();
+LANGUAGE plpgsql AS $
+DECLARE v_now timestamptz;
        v_local_date date;
        v_service integer;
        v_id text;
@@ -109,9 +109,14 @@ BEGIN
         OR NULLIF(regexp_replace(v_customer->>'delivery_address', '[[:space:]]', '', 'g'), '') IS NULL) THEN
         RAISE EXCEPTION 'Đơn giao hàng cần tên, số điện thoại và địa chỉ';
     END IF;
+    LOOP
+        v_now := clock_timestamp();
+        v_local_date := (v_now AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+        PERFORM pg_advisory_xact_lock(hashtext(p_branch_id), v_local_date - DATE '2000-01-01');
+        v_now := clock_timestamp();
+        EXIT WHEN (v_now AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = v_local_date;
+    END LOOP;
     PERFORM fn_sales_require_permission(p_employee_id, 'SELL', p_branch_id, v_now);
-    v_local_date := (v_now AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
-    PERFORM pg_advisory_xact_lock(hashtext(p_branch_id), v_local_date - DATE '2000-01-01');
     SELECT COALESCE(max(d.so_phuc_vu),0)+1 INTO v_service
     FROM don_hang d
     WHERE d.ma_cn=p_branch_id
@@ -124,7 +129,7 @@ BEGIN
            p_branch_id,p_employee_id);
     RETURN QUERY SELECT v_id,v_service,'NHAP'::text,v_now;
 END;
-$$;
+$;
 
 -- R7/B06/B11: thêm món/topping trong đơn NHAP chưa thanh toán.
 -- Khóa đơn trước, sau đó FOR SHARE sản phẩm/cha để tuần tự hóa với Inventory FOR UPDATE.
