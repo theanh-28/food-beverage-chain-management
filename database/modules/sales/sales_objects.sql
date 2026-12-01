@@ -58,7 +58,7 @@ $$;
 -- B09: xác thực customer JSON dùng chung cho tạo/cập nhật đơn; không áp đặt định dạng SĐT ngoài contract.
 -- Giới hạn name/phone khớp cột don_hang; address là TEXT nên không tự đặt giới hạn.
 CREATE OR REPLACE FUNCTION fn_sales_validate_customer(p_customer jsonb)
-RETURNS void LANGUAGE plpgsql AS $
+RETURNS void LANGUAGE plpgsql AS $customer$
 DECLARE field_name text; field_value jsonb;
 BEGIN
     IF jsonb_typeof(p_customer) IS DISTINCT FROM 'object' THEN
@@ -84,7 +84,7 @@ BEGIN
         RAISE EXCEPTION 'Số điện thoại khách hàng vượt 20 ký tự';
     END IF;
 END;
-$;
+$customer$;
 
 -- R6/B02/B09: tạo đơn NHAP, xác thực quyền SELL và thông tin giao hàng.
 -- Advisory lock theo chi nhánh-ngày bảo vệ số phục vụ; sequence cấp mã đơn không trùng.
