@@ -567,126 +567,153 @@ def test_sales_payment_lock_with_two_connections(database_url):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
     import time
+    from uuid import uuid4
 
     import psycopg
 
-    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
-    with psycopg.connect(database_url) as setup_conn:
-        with setup_conn.cursor() as cur:
-            cur.execute(
-                """
-                CREATE OR REPLACE FUNCTION fn_check_employee_permission(
-                    employee_id text, permission text, branch_id text, occurred_at timestamptz
-                ) RETURNS TABLE(allowed boolean, reason_code text)
-                LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
-                """
-            )
-            cur.execute(objects)
-            cur.execute(
-                """
-                INSERT INTO chi_nhanh
-                (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
-                VALUES ('CN_SALES_LOCK','Sales lock','Test address','0900000020',
-                        CURRENT_DATE,'HOAT_DONG','NV_SALES_LOCK');
-                INSERT INTO nhan_vien
-                (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
-                 luong_ca_nhan,ma_cn)
-                VALUES ('NV_SALES_LOCK','Sales lock tester','0900000021','sales-lock@example.test',
-                        CURRENT_DATE,'DANG_LAM','THU_NGAN',0,'CN_SALES_LOCK');
-                INSERT INTO san_pham
-                (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
-                VALUES ('SP_SALES_LOCK','Lock drink','M','DO_UONG','DANG_BAN',100);
-                """
-            )
-            cur.execute(
-                """
-                SELECT * FROM fn_sales_create_draft(
-                    'CN_SALES_LOCK','NV_SALES_LOCK','MANG_DI','{}'::jsonb
-                )
-                """
-            )
-            order_id = cur.fetchone()[0]
-            cur.execute(
-                "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_LOCK',1,NULL,NULL)",
-                (order_id,),
-            )
-            cur.execute(
-                "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_LOCK')",
-                (order_id,),
-            )
+    schema = f"sales_concurrency_{uuid4().hex}"
+    order_id = None
+    branch_id = "CN_SALES_LOCK"
+    employee_id = "NV_SALES_LOCK"
+    product_id = "SP_SALES_LOCK"
+    schema_sql = f'"{schema}"'
 
-    first_connection = psycopg.connect(database_url)
-    second_started = Event()
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(f"CREATE SCHEMA {schema_sql}")
+
     try:
-        with first_connection.cursor() as cur:
-            cur.execute(
+        objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+        with psycopg.connect(database_url) as setup_conn:
+            setup_conn.execute(f"SET search_path TO {schema_sql}, public")
+            setup_conn.execute("SET statement_timeout = '8s'")
+            with setup_conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                    """
+                )
+                cur.execute(objects)
+                cur.execute(
+                    """
+                    INSERT INTO chi_nhanh
+                    (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+                    VALUES (%s,'Sales lock','Test address','0900000020',
+                            CURRENT_DATE,'HOAT_DONG',%s)
+                    """,
+                    (branch_id, employee_id),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO nhan_vien
+                    (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+                     luong_ca_nhan,ma_cn)
+                    VALUES (%s,'Sales lock tester','0900000021','sales-lock@example.test',
+                            CURRENT_DATE,'DANG_LAM','THU_NGAN',0,%s)
+                    """,
+                    (employee_id, branch_id),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO san_pham
+                    (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                    VALUES (%s,'Lock drink','M','DO_UONG','DANG_BAN',100)
+                    """,
+                    (product_id,),
+                )
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)
+                    """,
+                    (branch_id, employee_id),
+                )
+                order_id = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT * FROM fn_sales_add_line(%s,%s,1,NULL,NULL)",
+                    (order_id, product_id),
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_confirm_order(%s,%s)",
+                    (order_id, employee_id),
+                )
+
+        first_connection = psycopg.connect(database_url)
+        first_connection.execute(f"SET search_path TO {schema_sql}, public")
+        first_connection.execute("SET statement_timeout = '8s'")
+        first_pid = first_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
+        second_started = Event()
+        executor = ThreadPoolExecutor(max_workers=1)
+        second_payment = None
+        try:
+            first_connection.execute(
                 "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
                 (order_id,),
             )
-            assert cur.fetchone()[1] == "DA_THANH_TOAN"
 
-        def attempt_second_payment():
-            with psycopg.connect(database_url) as second_connection:
-                second_started.set()
-                try:
-                    with second_connection.cursor() as cur:
-                        cur.execute(
+            def attempt_second_payment():
+                with psycopg.connect(database_url) as second_connection:
+                    second_connection.execute(f"SET search_path TO {schema_sql}, public")
+                    second_connection.execute("SET statement_timeout = '8s'")
+                    second_started.set()
+                    try:
+                        second_connection.execute(
                             "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
                             (order_id,),
-                        )
-                        cur.fetchone()
-                    return "paid"
-                except psycopg.errors.RaiseException:
-                    second_connection.rollback()
-                    return "rejected"
+                        ).fetchone()
+                        return "paid"
+                    except psycopg.errors.RaiseException:
+                        second_connection.rollback()
+                        return "rejected"
 
-        with ThreadPoolExecutor(max_workers=1) as executor:
             second_payment = executor.submit(attempt_second_payment)
-            assert second_started.wait(timeout=5), "second payment did not start"
+            assert second_started.wait(timeout=3), "second payment did not start"
 
             deadline = time.monotonic() + 5
-            waiting_on_order_lock = False
+            waiting_on_first = False
             with psycopg.connect(database_url) as monitor:
                 while time.monotonic() < deadline:
-                    waiting = monitor.execute(
+                    blocked = monitor.execute(
                         """
                         SELECT count(*)
                         FROM pg_stat_activity
                         WHERE pid <> pg_backend_pid()
-                          AND datname = current_database()
                           AND wait_event_type = 'Lock'
-                          AND query ILIKE '%fn_sales_pay_order%'
-                        """
+                          AND %s = ANY(pg_blocking_pids(pid))
+                        """,
+                        (first_pid,),
                     ).fetchone()[0]
-                    if waiting:
-                        waiting_on_order_lock = True
+                    if blocked:
+                        waiting_on_first = True
                         break
                     time.sleep(0.05)
 
-            assert waiting_on_order_lock, "second payment did not wait for the first transaction lock"
+            assert waiting_on_first, "second payment did not wait on the first transaction"
             first_connection.commit()
             assert second_payment.result(timeout=5) == "rejected"
-
-        with psycopg.connect(database_url) as verify_conn:
-            paid_count = verify_conn.execute(
+            paid_count = first_connection.execute(
                 """
-                SELECT count(*)
-                FROM don_hang
+                SELECT count(*) FROM don_hang
                 WHERE ma_don=%s AND trang_thai_tt='DA_THANH_TOAN'
                 """,
                 (order_id,),
             ).fetchone()[0]
             assert paid_count == 1
+        finally:
+            if not first_connection.closed:
+                first_connection.rollback()
+                first_connection.close()
+            executor.shutdown(wait=True, cancel_futures=True)
+
     finally:
-        if not first_connection.closed:
-            first_connection.rollback()
-            first_connection.close()
-
-    with psycopg.connect(database_url) as cleanup_conn:
-        cleanup_conn.execute("SET CONSTRAINTS ALL DEFERRED")
-        cleanup_conn.execute("DELETE FROM dong_don WHERE ma_don=%s", (order_id,))
-        cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
-        cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv='NV_SALES_LOCK'")
-        cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn='CN_SALES_LOCK'")
-        cleanup_conn.execute("DELETE FROM san_pham WHERE ma_sp='SP_SALES_LOCK'")
-
+        with psycopg.connect(database_url) as cleanup_conn:
+            cleanup_conn.execute("SET CONSTRAINTS ALL DEFERRED")
+            if order_id is not None:
+                cleanup_conn.execute("DELETE FROM dong_don WHERE ma_don=%s", (order_id,))
+                cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
+            cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv=%s", (employee_id,))
+            cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn=%s", (branch_id,))
+            cleanup_conn.execute("DELETE FROM san_pham WHERE ma_sp=%s", (product_id,))
+        with psycopg.connect(database_url, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
