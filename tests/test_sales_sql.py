@@ -247,6 +247,48 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
 
                 cur.execute(
                     """
+                    CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT false, 'PERMISSION_DENIED'::text $fn$;
+                    """
+                )
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI','{}'::jsonb
+                    )
+                    """,
+                    (),
+                    "draft creation without permission was accepted",
+                )
+                cur.execute(
+                    """
+                    CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                    """
+                )
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI','{}'::jsonb
+                    )
+                    """
+                )
+                empty_order_id = cur.fetchone()[0]
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_EDGE')",
+                    (empty_order_id,),
+                    "empty order without a main item was confirmed",
+                )
+
+                cur.execute(
+                    """
                     SELECT * FROM fn_sales_create_draft(
                         'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI','{}'::jsonb
                     )
@@ -334,6 +376,18 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                 cur.execute(
                     """
                     SELECT * FROM fn_sales_update_order(
+                        %s,NULL,'SO_TIEN',500,NULL
+                    )
+                    """,
+                    (order_id,),
+                )
+                fixed_discount = cur.fetchone()
+                assert fixed_discount[-2] == 100
+                assert fixed_discount[-1] == 0
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_update_order(
                         %s,NULL,'PHAN_TRAM',10,NULL
                     )
                     """,
@@ -385,6 +439,12 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     """,
                     (order_id,),
                     "paid order header was editable",
+                )
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_EDGE')",
+                    (order_id,),
+                    "paid order was cancelled without a refund workflow",
                 )
                 _expect_sales_error(
                     conn,
@@ -516,6 +576,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
             first_connection.close()
 
     with psycopg.connect(database_url) as cleanup_conn:
+        cleanup_conn.execute("DELETE FROM dong_don WHERE ma_don=%s", (order_id,))
         cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
         cleanup_conn.execute(
             "UPDATE chi_nhanh SET ma_nv_phu_trach=NULL WHERE ma_cn='CN_SALES_LOCK'"
