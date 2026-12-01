@@ -1,0 +1,288 @@
+-- DDL đề xuất cho issue #3. Leader cấp số migration và review trước khi tích hợp.
+-- Các function dưới đây được gọi bởi file operation runtime; không chạy DDL trong request.
+
+CREATE SEQUENCE IF NOT EXISTS seq_sales_order_id;
+CREATE SEQUENCE IF NOT EXISTS seq_sales_service_no;
+
+CREATE OR REPLACE FUNCTION fn_calculate_order_totals(p_order_id text)
+RETURNS TABLE (
+    merchandise_amount numeric(14,2),
+    actual_discount numeric(14,2),
+    amount_due numeric(14,2),
+    payment_status text,
+    order_status text
+)
+LANGUAGE sql STABLE AS $$
+    WITH order_data AS (
+        SELECT d.loai_giam, d.gia_tri_giam, d.trang_thai_tt, d.trang_thai_don
+        FROM don_hang d WHERE d.ma_don = p_order_id
+    ),
+    subtotal AS (
+        SELECT COALESCE(sum(x.so_luong * x.don_gia_chot), 0)::numeric(14,2) AS amount
+        FROM dong_don x WHERE x.ma_don = p_order_id
+    ),
+    calculated AS (
+        SELECT s.amount,
+               CASE o.loai_giam
+                   WHEN 'PHAN_TRAM' THEN round(s.amount * o.gia_tri_giam / 100, 2)
+                   WHEN 'SO_TIEN' THEN least(s.amount, o.gia_tri_giam)
+                   ELSE 0::numeric
+               END AS discount,
+               o.trang_thai_tt, o.trang_thai_don
+        FROM order_data o CROSS JOIN subtotal s
+    )
+    SELECT amount, discount::numeric(14,2),
+           greatest(amount - discount, 0)::numeric(14,2),
+           trang_thai_tt, trang_thai_don
+    FROM calculated;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_require_permission(
+    p_employee_id text, p_permission text, p_branch_id text, p_at timestamptz
+) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE result record;
+BEGIN
+    SELECT * INTO result
+    FROM fn_check_employee_permission(p_employee_id, p_permission, p_branch_id, p_at);
+    IF NOT COALESCE(result.allowed, false) THEN
+        RAISE EXCEPTION 'Không đủ quyền hoặc phân công: %', COALESCE(result.reason_code, 'UNKNOWN')
+            USING ERRCODE = '42501';
+    END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_create_draft(
+    p_branch_id text, p_employee_id text, p_sales_channel text, p_customer jsonb
+) RETURNS TABLE(order_id text, service_no integer, order_status text, created_at timestamptz)
+LANGUAGE plpgsql AS $$
+DECLARE v_now timestamptz := clock_timestamp();
+DECLARE v_local_date date;
+DECLARE v_service integer;
+DECLARE v_id text;
+DECLARE v_customer jsonb := COALESCE(p_customer, '{}'::jsonb);
+BEGIN
+    IF p_sales_channel NOT IN ('TAI_CHO','MANG_DI','GIAO_HANG') THEN
+        RAISE EXCEPTION 'Kênh bán không hợp lệ';
+    END IF;
+    IF jsonb_typeof(v_customer) <> 'object' OR
+       EXISTS (SELECT 1 FROM jsonb_object_keys(v_customer) k
+               WHERE k NOT IN ('name','phone','delivery_address')) THEN
+        RAISE EXCEPTION 'Thông tin khách hàng không đúng contract';
+    END IF;
+    IF p_sales_channel = 'GIAO_HANG' AND
+       (NULLIF(v_customer->>'name','') IS NULL OR NULLIF(v_customer->>'phone','') IS NULL
+        OR NULLIF(v_customer->>'delivery_address','') IS NULL) THEN
+        RAISE EXCEPTION 'Đơn giao hàng cần tên, số điện thoại và địa chỉ';
+    END IF;
+    PERFORM fn_sales_require_permission(p_employee_id, 'SELL', p_branch_id, v_now);
+    v_local_date := (v_now AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+    PERFORM pg_advisory_xact_lock(hashtext(p_branch_id), v_local_date - DATE '2000-01-01');
+    SELECT COALESCE(max(d.so_phuc_vu),0)+1 INTO v_service
+    FROM don_hang d
+    WHERE d.ma_cn=p_branch_id
+      AND (d.thoi_diem_tao AT TIME ZONE 'Asia/Ho_Chi_Minh')::date=v_local_date;
+    v_id := 'D' || lpad(nextval('seq_sales_order_id')::text, 19, '0');
+    INSERT INTO don_hang(ma_don,thoi_diem_tao,so_phuc_vu,kenh_ban,trang_thai_don,
+                         ten_khach,sdt_khach,dia_chi_nhan,ma_cn,ma_nv_lap)
+    VALUES(v_id,v_now,v_service,p_sales_channel,'NHAP',
+           v_customer->>'name',v_customer->>'phone',v_customer->>'delivery_address',
+           p_branch_id,p_employee_id);
+    RETURN QUERY SELECT v_id,v_service,'NHAP'::text,v_now;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_add_line(
+    p_order_id text,p_product_id text,p_quantity integer,p_parent_line integer,p_note text
+) RETURNS TABLE(order_id text,line_no integer,product_id text,quantity integer,parent_line integer,order_status text)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE; p san_pham%ROWTYPE; parent_product san_pham%ROWTYPE;
+DECLARE v_line integer;
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    IF d.trang_thai_don <> 'NHAP' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
+        RAISE EXCEPTION 'Chỉ thêm dòng khi đơn ở trạng thái NHAP và chưa thanh toán';
+    END IF;
+    SELECT * INTO p FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN';
+    IF NOT FOUND THEN RAISE EXCEPTION 'Sản phẩm không tồn tại hoặc ngừng bán'; END IF;
+    IF p_quantity IS NULL OR p_quantity <= 0 THEN RAISE EXCEPTION 'Số lượng phải dương'; END IF;
+    IF p.loai_sp='DO_UONG' AND (p_quantity <> 1 OR p_parent_line IS NOT NULL) THEN
+        RAISE EXCEPTION 'Mỗi dòng đồ uống chỉ có số lượng 1 và không có dòng cha';
+    ELSIF p.loai_sp='DO_AN_VAT' AND p_parent_line IS NOT NULL THEN
+        RAISE EXCEPTION 'Món ăn vặt không được là topping';
+    ELSIF p.loai_sp='TOPPING' THEN
+        IF p_parent_line IS NULL THEN RAISE EXCEPTION 'Topping phải thuộc một đồ uống'; END IF;
+        SELECT sp.* INTO parent_product FROM dong_don dd
+        JOIN san_pham sp ON sp.ma_sp=dd.ma_sp
+        WHERE dd.ma_don=p_order_id AND dd.so_dong=p_parent_line;
+        IF NOT FOUND OR parent_product.loai_sp <> 'DO_UONG' THEN
+            RAISE EXCEPTION 'Topping phải thuộc dòng đồ uống trong cùng đơn';
+        END IF;
+    ELSIF p_parent_line IS NOT NULL THEN
+        RAISE EXCEPTION 'Chỉ topping mới có dòng cha';
+    END IF;
+    SELECT COALESCE(max(so_dong),0)+1 INTO v_line FROM dong_don WHERE ma_don=p_order_id;
+    INSERT INTO dong_don(ma_don,so_dong,ma_sp,so_luong,don_gia_chot,ghi_chu_mon,so_dong_cha)
+    VALUES(p_order_id,v_line,p_product_id,p_quantity,p.gia_ban,p_note,p_parent_line);
+    RETURN QUERY SELECT p_order_id,v_line,p_product_id,p_quantity,p_parent_line,d.trang_thai_don;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_update_line(
+    p_order_id text,p_line_no integer,p_quantity integer,p_note text
+) RETURNS TABLE(order_id text,line_no integer,product_id text,quantity integer,parent_line integer,order_status text)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE; l dong_don%ROWTYPE; p san_pham%ROWTYPE;
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    IF d.trang_thai_don <> 'NHAP' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
+        RAISE EXCEPTION 'Không thể sửa dòng ở trạng thái hiện tại';
+    END IF;
+    SELECT * INTO l FROM dong_don WHERE ma_don=p_order_id AND so_dong=p_line_no FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy dòng đơn'; END IF;
+    SELECT * INTO p FROM san_pham WHERE ma_sp=l.ma_sp;
+    IF p_quantity IS NOT NULL AND p_quantity <= 0 THEN RAISE EXCEPTION 'Số lượng phải dương'; END IF;
+    IF p_quantity IS NOT NULL AND p.loai_sp='DO_UONG' AND p_quantity <> 1 THEN
+        RAISE EXCEPTION 'Mỗi dòng đồ uống có số lượng 1';
+    END IF;
+    UPDATE dong_don SET so_luong=COALESCE(p_quantity,so_luong),
+                        ghi_chu_mon=COALESCE(p_note,ghi_chu_mon)
+    WHERE ma_don=p_order_id AND so_dong=p_line_no;
+    RETURN QUERY SELECT x.ma_don,x.so_dong,x.ma_sp,x.so_luong,x.so_dong_cha,d.trang_thai_don
+    FROM dong_don x WHERE x.ma_don=p_order_id AND x.so_dong=p_line_no;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_delete_line(p_order_id text,p_line_no integer)
+RETURNS TABLE(order_id text,line_no integer,deleted boolean)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE;
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    IF d.trang_thai_don <> 'NHAP' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
+        RAISE EXCEPTION 'Không thể xóa dòng ở trạng thái hiện tại';
+    END IF;
+    IF NOT EXISTS(SELECT 1 FROM dong_don WHERE ma_don=p_order_id AND so_dong=p_line_no) THEN
+        RAISE EXCEPTION 'Không tìm thấy dòng đơn';
+    END IF;
+    IF EXISTS(SELECT 1 FROM dong_don WHERE ma_don=p_order_id AND so_dong_cha=p_line_no) THEN
+        RAISE EXCEPTION 'Phải xóa topping trước khi xóa đồ uống';
+    END IF;
+    DELETE FROM dong_don WHERE ma_don=p_order_id AND so_dong=p_line_no;
+    RETURN QUERY SELECT p_order_id,p_line_no,true;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_update_order(
+    p_order_id text,p_sales_channel text,p_discount_type text,p_discount_value numeric,p_customer jsonb
+) RETURNS TABLE(order_id text,sales_channel text,discount_type text,discount_value numeric,actual_discount numeric,amount_due numeric)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE; c jsonb := p_customer;
+DECLARE totals record;
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    IF d.trang_thai_tt='DA_THANH_TOAN' OR d.trang_thai_don IN ('HOAN_TAT','HUY') THEN
+        RAISE EXCEPTION 'Không thể sửa đơn đã thanh toán, hoàn tất hoặc hủy';
+    END IF;
+    IF p_sales_channel IS NOT NULL AND d.trang_thai_don <> 'NHAP' THEN
+        RAISE EXCEPTION 'Chỉ đổi kênh bán khi đơn ở trạng thái NHAP';
+    END IF;
+    IF p_sales_channel IS NOT NULL AND p_sales_channel NOT IN ('TAI_CHO','MANG_DI','GIAO_HANG') THEN
+        RAISE EXCEPTION 'Kênh bán không hợp lệ';
+    END IF;
+    IF p_discount_type IS NOT NULL AND p_discount_type NOT IN ('KHONG_GIAM','PHAN_TRAM','SO_TIEN') THEN
+        RAISE EXCEPTION 'Loại giảm giá không hợp lệ';
+    END IF;
+    IF p_discount_value IS NOT NULL AND p_discount_value < 0 THEN RAISE EXCEPTION 'Giá trị giảm âm'; END IF;
+    IF c IS NOT NULL AND (jsonb_typeof(c)<>'object' OR EXISTS(
+        SELECT 1 FROM jsonb_object_keys(c) k WHERE k NOT IN ('name','phone','delivery_address'))) THEN
+        RAISE EXCEPTION 'Thông tin khách hàng không đúng contract';
+    END IF;
+    UPDATE don_hang SET
+        kenh_ban=COALESCE(p_sales_channel,kenh_ban),
+        loai_giam=COALESCE(p_discount_type,loai_giam),
+        gia_tri_giam=COALESCE(p_discount_value,gia_tri_giam),
+        ten_khach=CASE WHEN c IS NULL THEN ten_khach ELSE c->>'name' END,
+        sdt_khach=CASE WHEN c IS NULL THEN sdt_khach ELSE c->>'phone' END,
+        dia_chi_nhan=CASE WHEN c IS NULL THEN dia_chi_nhan ELSE c->>'delivery_address' END
+    WHERE ma_don=p_order_id;
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id;
+    IF d.kenh_ban='GIAO_HANG' AND
+       (NULLIF(d.ten_khach,'') IS NULL OR NULLIF(d.sdt_khach,'') IS NULL OR NULLIF(d.dia_chi_nhan,'') IS NULL) THEN
+        RAISE EXCEPTION 'Đơn giao hàng cần đủ thông tin khách hàng';
+    END IF;
+    IF d.loai_giam='KHONG_GIAM' AND d.gia_tri_giam<>0 THEN RAISE EXCEPTION 'KHONG_GIAM phải có giá trị 0'; END IF;
+    IF d.loai_giam='PHAN_TRAM' AND d.gia_tri_giam>100 THEN RAISE EXCEPTION 'Phần trăm giảm không được vượt 100'; END IF;
+    SELECT * INTO totals FROM fn_calculate_order_totals(p_order_id);
+    RETURN QUERY SELECT p_order_id,d.kenh_ban,d.loai_giam,d.gia_tri_giam,totals.actual_discount,totals.amount_due;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_confirm_order(p_order_id text,p_employee_id text)
+RETURNS TABLE(order_id text,order_status text,confirmed_at timestamptz,merchandise_amount numeric,actual_discount numeric,amount_due numeric)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE; v_now timestamptz:=clock_timestamp(); totals record;
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    PERFORM fn_sales_require_permission(p_employee_id,'SELL',d.ma_cn,v_now);
+    IF d.trang_thai_don <> 'NHAP' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
+        RAISE EXCEPTION 'Chỉ xác nhận đơn NHAP chưa thanh toán';
+    END IF;
+    IF NOT EXISTS(SELECT 1 FROM dong_don dd JOIN san_pham sp ON sp.ma_sp=dd.ma_sp
+                  WHERE dd.ma_don=p_order_id AND sp.loai_sp IN ('DO_UONG','DO_AN_VAT')) THEN
+        RAISE EXCEPTION 'Đơn phải có ít nhất một món chính';
+    END IF;
+    UPDATE dong_don dd SET don_gia_chot=sp.gia_ban
+    FROM san_pham sp WHERE dd.ma_sp=sp.ma_sp AND dd.ma_don=p_order_id;
+    UPDATE don_hang SET trang_thai_don='DA_XAC_NHAN' WHERE ma_don=p_order_id;
+    SELECT * INTO totals FROM fn_calculate_order_totals(p_order_id);
+    RETURN QUERY SELECT p_order_id,'DA_XAC_NHAN'::text,v_now,totals.merchandise_amount,totals.actual_discount,totals.amount_due;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_pay_order(p_order_id text,p_payment_method text,p_reference text)
+RETURNS TABLE(order_id text,payment_status text,paid_at timestamptz,amount_due numeric)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE; v_now timestamptz:=clock_timestamp(); totals record;
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    IF d.trang_thai_don <> 'DA_XAC_NHAN' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
+        RAISE EXCEPTION 'Đơn phải ở DA_XAC_NHAN và chưa thanh toán';
+    END IF;
+    IF NULLIF(btrim(p_payment_method),'') IS NULL THEN RAISE EXCEPTION 'Thiếu phương thức thanh toán'; END IF;
+    IF p_reference IS NOT NULL AND length(p_reference)>100 THEN RAISE EXCEPTION 'Mã tham chiếu quá dài'; END IF;
+    SELECT * INTO totals FROM fn_calculate_order_totals(p_order_id);
+    UPDATE don_hang SET phuong_thuc_tt=p_payment_method,ma_tham_chieu=p_reference,
+        thoi_diem_tt=v_now,trang_thai_tt='DA_THANH_TOAN'
+    WHERE ma_don=p_order_id;
+    RETURN QUERY SELECT p_order_id,'DA_THANH_TOAN'::text,v_now,totals.amount_due;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION fn_sales_change_status(p_order_id text,p_status text,p_employee_id text)
+RETURNS TABLE(order_id text,order_status text,payment_status text)
+LANGUAGE plpgsql AS $$
+DECLARE d don_hang%ROWTYPE; v_now timestamptz:=clock_timestamp();
+BEGIN
+    SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    PERFORM fn_sales_require_permission(p_employee_id,'SELL',d.ma_cn,v_now);
+    IF p_status NOT IN ('DANG_CHE_BIEN','HOAN_TAT','HUY') THEN
+        RAISE EXCEPTION 'Trạng thái đích không hợp lệ';
+    END IF;
+    IF p_status='DANG_CHE_BIEN' AND d.trang_thai_don<>'DA_XAC_NHAN' THEN
+        RAISE EXCEPTION 'Chỉ chuyển đơn đã xác nhận sang chế biến';
+    ELSIF p_status='HOAN_TAT' AND (d.trang_thai_don<>'DANG_CHE_BIEN' OR d.trang_thai_tt<>'DA_THANH_TOAN') THEN
+        RAISE EXCEPTION 'Chỉ hoàn tất đơn đang chế biến và đã thanh toán';
+    ELSIF p_status='HUY' AND (d.trang_thai_tt='DA_THANH_TOAN' OR d.trang_thai_don IN ('HOAN_TAT','HUY')) THEN
+        RAISE EXCEPTION 'Không thể hủy đơn đã thanh toán, hoàn tất hoặc đã hủy';
+    END IF;
+    UPDATE don_hang SET trang_thai_don=p_status WHERE ma_don=p_order_id;
+    RETURN QUERY SELECT p_order_id,p_status,d.trang_thai_tt;
+END;
+$$;
