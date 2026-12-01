@@ -102,7 +102,11 @@ BEGIN
     IF d.trang_thai_don <> 'NHAP' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
         RAISE EXCEPTION 'Chỉ thêm dòng khi đơn ở trạng thái NHAP và chưa thanh toán';
     END IF;
-    SELECT * INTO p FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN';
+    -- Khóa sản phẩm đến hết transaction để Inventory không thể đổi loại/ngừng bán
+    -- giữa lúc Sales kiểm tra invariant B06 và lúc INSERT dòng đơn.
+    SELECT * INTO p FROM san_pham
+    WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN'
+    FOR SHARE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Sản phẩm không tồn tại hoặc ngừng bán'; END IF;
     IF p_quantity IS NULL OR p_quantity <= 0 THEN RAISE EXCEPTION 'Số lượng phải dương'; END IF;
     IF p.loai_sp='DO_UONG' AND (p_quantity <> 1 OR p_parent_line IS NOT NULL) THEN
@@ -113,7 +117,8 @@ BEGIN
         IF p_parent_line IS NULL THEN RAISE EXCEPTION 'Topping phải thuộc một đồ uống'; END IF;
         SELECT sp.* INTO parent_product FROM dong_don dd
         JOIN san_pham sp ON sp.ma_sp=dd.ma_sp
-        WHERE dd.ma_don=p_order_id AND dd.so_dong=p_parent_line;
+        WHERE dd.ma_don=p_order_id AND dd.so_dong=p_parent_line
+        FOR SHARE OF sp;
         IF NOT FOUND OR parent_product.loai_sp <> 'DO_UONG' THEN
             RAISE EXCEPTION 'Topping phải thuộc dòng đồ uống trong cùng đơn';
         END IF;
@@ -278,8 +283,9 @@ BEGIN
     IF p_status NOT IN ('DANG_CHE_BIEN','HOAN_TAT','HUY') THEN
         RAISE EXCEPTION 'Trạng thái đích không hợp lệ';
     END IF;
-    IF p_status='DANG_CHE_BIEN' AND d.trang_thai_don<>'DA_XAC_NHAN' THEN
-        RAISE EXCEPTION 'Chỉ chuyển đơn đã xác nhận sang chế biến';
+    IF p_status='DANG_CHE_BIEN' AND
+       (d.trang_thai_don<>'DA_XAC_NHAN' OR d.trang_thai_tt<>'DA_THANH_TOAN') THEN
+        RAISE EXCEPTION 'Chỉ chuyển đơn đã xác nhận và thanh toán sang chế biến';
     ELSIF p_status='HOAN_TAT' AND (d.trang_thai_don<>'DANG_CHE_BIEN' OR d.trang_thai_tt<>'DA_THANH_TOAN') THEN
         RAISE EXCEPTION 'Chỉ hoàn tất đơn đang chế biến và đã thanh toán';
     ELSIF p_status='HUY' AND (d.trang_thai_tt='DA_THANH_TOAN' OR d.trang_thai_don IN ('HOAN_TAT','HUY')) THEN
