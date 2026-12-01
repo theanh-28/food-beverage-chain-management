@@ -180,6 +180,18 @@ def test_sales_happy_path_and_order_totals(database_url):
                 )
                 assert cur.fetchone() == ("DA_XAC_NHAN", "CHUA_THANH_TOAN")
 
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_change_status(%s,'DANG_CHE_BIEN','NV_SALES_EDGE')",
+                    (order_id,),
+                    "unpaid confirmed order entered preparation",
+                )
+                cur.execute(
+                    "SELECT trang_thai_don, trang_thai_tt FROM don_hang WHERE ma_don=%s",
+                    (order_id,),
+                )
+                assert cur.fetchone() == ("DA_XAC_NHAN", "CHUA_THANH_TOAN")
+
                 cur.execute(
                     "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
                     (order_id,),
