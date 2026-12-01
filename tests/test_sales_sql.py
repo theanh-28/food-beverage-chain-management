@@ -33,7 +33,7 @@ def test_sales_add_line_locks_product_rows_against_inventory_updates():
         "CREATE OR REPLACE FUNCTION fn_sales_update_line", 1
     )[0]
     assert re.search(
-        r"FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN'\\s+FOR SHARE",
+        r"FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN'\s+FOR SHARE",
         add_line,
         flags=re.IGNORECASE,
     )
