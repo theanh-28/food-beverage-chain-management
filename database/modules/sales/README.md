@@ -5,7 +5,7 @@ Các operation runtime trong `queries/` và `procedures/` gọi SQL object do mo
 ## Phạm vi trong nhánh
 
 - `sales.list_orders`, `sales.order_detail`: truy vấn danh sách và chi tiết đơn; chi tiết dùng `fn_calculate_order_totals`.
-- `sales.create_draft`: tạo đơn nháp, sinh mã đơn và số phục vụ theo chi nhánh/ngày Việt Nam.
+- `sales.create_draft`: tạo đơn nháp, sinh mã đơn và số phục vụ theo chi nhánh/ngày Việt Nam; timestamp và kiểm quyền được xác định sau advisory lock. Nếu phải chờ qua nửa đêm, function lấy lock cho ngày Việt Nam mới trước khi cấp số.
 - `sales.add_line`: khóa đơn, kiểm tra sản phẩm đang bán, quy tắc đồ uống/topping và chốt giá hiện tại.
 - `sales.update_line`, `sales.delete_line`: chỉ sửa đơn nháp chưa thanh toán; xóa dòng cha khi còn topping bị từ chối.
 - `sales.update_order`: cập nhật kênh, giảm giá, thông tin khách; kênh chỉ đổi khi NHAP.
@@ -28,4 +28,4 @@ Leader cần tích hợp DDL từ `sales_objects.sql` vào migration mới sau k
 - D2-01 (phương thức thanh toán), D2-02 (hủy đơn), D2-03 (phạm vi MVP) đã được leader phê duyệt và được ghi nhận trong `docs/SQL_CONTRACTS.md`.
 - R-05/R-06/R-07 chỉ được coi là đóng sau khi leader review lại source và CI; commit/test pass không tự động đóng finding.
 - DDL vẫn là proposal, chưa được cấp số migration hoặc triển khai production. Không bật Registry/đánh dấu IMPLEMENTED và không merge trước khi leader nghiệm thu.
-- Còn gate tích hợp 10 operation qua API/Executor và Function HR thật; không thay thế bằng permission stub của unit/integration test Sales.
+- Đã kiểm thử cả 10 operation qua API/Executor thật trong schema cô lập; còn gate tích hợp với function HR thật và Inventory thật sau khi các module được hợp nhất. Không thay thế gate này bằng permission stub của test Sales.
