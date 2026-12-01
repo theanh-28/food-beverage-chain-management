@@ -576,6 +576,10 @@ def test_sales_payment_lock_with_two_connections(database_url):
     branch_id = "CN_SALES_LOCK"
     employee_id = "NV_SALES_LOCK"
     product_id = "SP_SALES_LOCK"
+    inventory_first_product = "SP_SALES_INV_FIRST"
+    sales_first_product = "SP_SALES_SALES_FIRST"
+    inventory_first_order = None
+    sales_first_order = None
     schema_sql = f'"{schema}"'
 
     with psycopg.connect(database_url, autocommit=True) as admin:
@@ -622,6 +626,30 @@ def test_sales_payment_lock_with_two_connections(database_url):
                     VALUES (%s,'Lock drink','M','DO_UONG','DANG_BAN',100)
                     """,
                     (product_id,),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO san_pham
+                    (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                    VALUES
+                    (%s,'Inventory first snack','M','DO_AN_VAT','DANG_BAN',50),
+                    (%s,'Sales first snack','M','DO_AN_VAT','DANG_BAN',50)
+                    """,
+                    (inventory_first_product, sales_first_product),
+                )
+                cur.execute(
+                    """
+                    CREATE FUNCTION fn_test_inventory_change_product_type(p_product_id text)
+                    RETURNS void LANGUAGE plpgsql AS $inventory_test$
+                    BEGIN
+                        PERFORM 1 FROM san_pham WHERE ma_sp=p_product_id FOR UPDATE;
+                        IF EXISTS (SELECT 1 FROM dong_don WHERE ma_sp=p_product_id) THEN
+                            RAISE EXCEPTION 'Sản phẩm đã có dòng đơn';
+                        END IF;
+                        UPDATE san_pham SET loai_sp='DO_UONG' WHERE ma_sp=p_product_id;
+                    END;
+                    $inventory_test$;
+                    """,
                 )
                 cur.execute(
                     """
@@ -700,6 +728,135 @@ def test_sales_payment_lock_with_two_connections(database_url):
                 (order_id,),
             ).fetchone()[0]
             assert paid_count == 1
+
+            # Inventory commits the type change first. Sales must wait, reread the
+            # updated row, and reject a quantity that is invalid for the new type.
+            first_connection.execute(
+                "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
+                (branch_id, employee_id),
+            )
+            inventory_first_order = first_connection.fetchone()[0]
+            first_connection.commit()
+
+            inventory_connection = psycopg.connect(database_url)
+            inventory_connection.execute(f"SET search_path TO {schema_sql}, public")
+            inventory_connection.execute("SET statement_timeout = '8s'")
+            inventory_pid = inventory_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
+            inventory_connection.execute(
+                "UPDATE san_pham SET loai_sp='DO_UONG' WHERE ma_sp=%s",
+                (inventory_first_product,),
+            )
+            sales_started = Event()
+
+            def add_after_inventory_change():
+                with psycopg.connect(database_url) as sales_connection:
+                    sales_connection.execute(f"SET search_path TO {schema_sql}, public")
+                    sales_connection.execute("SET statement_timeout = '8s'")
+                    sales_started.set()
+                    try:
+                        sales_connection.execute(
+                            "SELECT * FROM fn_sales_add_line(%s,%s,2,NULL,NULL)",
+                            (inventory_first_order, inventory_first_product),
+                        ).fetchone()
+                        return "accepted"
+                    except psycopg.errors.RaiseException:
+                        sales_connection.rollback()
+                        return "rejected"
+
+            inventory_executor = ThreadPoolExecutor(max_workers=1)
+            try:
+                sales_attempt = inventory_executor.submit(add_after_inventory_change)
+                assert sales_started.wait(timeout=3), "Sales add_line did not start"
+                deadline = time.monotonic() + 5
+                blocked_by_inventory = False
+                with psycopg.connect(database_url) as monitor:
+                    while time.monotonic() < deadline:
+                        count = monitor.execute(
+                            """
+                            SELECT count(*) FROM pg_stat_activity
+                            WHERE pid <> pg_backend_pid()
+                              AND wait_event_type='Lock'
+                              AND %s = ANY(pg_blocking_pids(pid))
+                            """,
+                            (inventory_pid,),
+                        ).fetchone()[0]
+                        if count:
+                            blocked_by_inventory = True
+                            break
+                        time.sleep(0.05)
+                assert blocked_by_inventory, "Sales did not wait for Inventory's product lock"
+                inventory_connection.commit()
+                assert sales_attempt.result(timeout=5) == "rejected"
+            finally:
+                if not inventory_connection.closed:
+                    inventory_connection.rollback()
+                    inventory_connection.close()
+                inventory_executor.shutdown(wait=True, cancel_futures=True)
+
+            # Sales commits its line first. Inventory's FOR UPDATE must wait, then
+            # observe the existing order line and reject a product-type change.
+            first_connection.execute(
+                "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
+                (branch_id, employee_id),
+            )
+            sales_first_order = first_connection.fetchone()[0]
+            first_connection.commit()
+            first_connection.execute(
+                "SELECT * FROM fn_sales_add_line(%s,%s,1,NULL,NULL)",
+                (sales_first_order, sales_first_product),
+            )
+            sales_pid = first_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
+            inventory_started = Event()
+
+            def change_after_sales_line():
+                with psycopg.connect(database_url) as inventory_after_sales:
+                    inventory_after_sales.execute(f"SET search_path TO {schema_sql}, public")
+                    inventory_after_sales.execute("SET statement_timeout = '8s'")
+                    inventory_started.set()
+                    try:
+                        inventory_after_sales.execute(
+                            "SELECT fn_test_inventory_change_product_type(%s)",
+                            (sales_first_product,),
+                        )
+                        return "changed"
+                    except psycopg.errors.RaiseException:
+                        inventory_after_sales.rollback()
+                        return "rejected"
+
+            reverse_executor = ThreadPoolExecutor(max_workers=1)
+            try:
+                inventory_attempt = reverse_executor.submit(change_after_sales_line)
+                assert inventory_started.wait(timeout=3), "Inventory update did not start"
+                deadline = time.monotonic() + 5
+                blocked_by_sales = False
+                with psycopg.connect(database_url) as monitor:
+                    while time.monotonic() < deadline:
+                        count = monitor.execute(
+                            """
+                            SELECT count(*) FROM pg_stat_activity
+                            WHERE pid <> pg_backend_pid()
+                              AND wait_event_type='Lock'
+                              AND %s = ANY(pg_blocking_pids(pid))
+                            """,
+                            (sales_pid,),
+                        ).fetchone()[0]
+                        if count:
+                            blocked_by_sales = True
+                            break
+                        time.sleep(0.05)
+                assert blocked_by_sales, "Inventory did not wait for Sales' product lock"
+                first_connection.commit()
+                assert inventory_attempt.result(timeout=5) == "rejected"
+            finally:
+                if not first_connection.closed:
+                    first_connection.rollback()
+                reverse_executor.shutdown(wait=True, cancel_futures=True)
+
+            unchanged_type = first_connection.execute(
+                "SELECT loai_sp FROM san_pham WHERE ma_sp=%s",
+                (sales_first_product,),
+            ).fetchone()[0]
+            assert unchanged_type == "DO_AN_VAT"
         finally:
             if not first_connection.closed:
                 first_connection.rollback()
@@ -714,6 +871,9 @@ def test_sales_payment_lock_with_two_connections(database_url):
                 cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
             cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv=%s", (employee_id,))
             cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn=%s", (branch_id,))
-            cleanup_conn.execute("DELETE FROM san_pham WHERE ma_sp=%s", (product_id,))
+            cleanup_conn.execute(
+                "DELETE FROM san_pham WHERE ma_sp IN (%s,%s,%s)",
+                (product_id, inventory_first_product, sales_first_product),
+            )
         with psycopg.connect(database_url, autocommit=True) as admin:
             admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
