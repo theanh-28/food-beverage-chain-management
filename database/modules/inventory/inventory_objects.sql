@@ -212,7 +212,9 @@ CREATE SEQUENCE seq_inventory_receipt MAXVALUE 999999999999999999;
 CREATE FUNCTION fn_inventory_create_receipt(data jsonb, items jsonb)
 RETURNS TABLE(receipt_id text, received_at timestamptz, line_count integer, lines jsonb)
 LANGUAGE plpgsql SET timezone = 'Asia/Ho_Chi_Minh' AS $$
-DECLARE permit record; new_id text; moment timestamptz;
+DECLARE
+    permit record; new_id text; moment timestamptz;
+    catalog_status text; material_id text;
 BEGIN
     PERFORM fn_inventory_validate(data, ARRAY['supplier_id','branch_id','employee_id','received_at','note']);
     IF (data->>'received_at') IS NULL OR (data->>'received_at') !~
@@ -229,6 +231,25 @@ BEGIN
     IF permit.allowed IS DISTINCT FROM true THEN
         RAISE EXCEPTION 'Từ chối nhập hàng: %', permit.reason_code;
     END IF;
+    -- FOR SHARE giữ trạng thái đã kiểm đến khi phiếu commit, kể cả khi danh mục đang được sửa.
+    SELECT trang_thai_ncc INTO catalog_status FROM nha_cung_cap
+    WHERE ma_ncc = data->>'supplier_id' FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE foreign_key_violation USING MESSAGE = 'Không tìm thấy nhà cung cấp';
+    ELSIF catalog_status <> 'HOP_TAC' THEN
+        RAISE EXCEPTION 'Nhà cung cấp đã ngừng hợp tác';
+    END IF;
+    -- Khóa theo thứ tự mã thống nhất khi nhiều phiếu có nguyên liệu chung.
+    FOR material_id IN SELECT DISTINCT l.ingredient_id FROM fn_inventory_lines(items, true) l
+                       ORDER BY l.ingredient_id LOOP
+        SELECT trang_thai_nl INTO catalog_status FROM nguyen_lieu
+        WHERE ma_nl = material_id FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE foreign_key_violation USING MESSAGE = 'Không tìm thấy nguyên liệu';
+        ELSIF catalog_status <> 'DANG_DUNG' THEN
+            RAISE EXCEPTION 'Nguyên liệu đã ngừng dùng: %', material_id;
+        END IF;
+    END LOOP;
     -- Bỏ qua cả những mã đã tồn tại trước khi cài sequence.
     LOOP
         new_id := 'PN' || nextval('seq_inventory_receipt');
@@ -272,7 +293,7 @@ LANGUAGE sql STABLE AS $$
     GROUP BY m.ma_cn, m.ma_nl, n.don_vi_tinh;
 $$;
 
--- Hiện kho dùng ngưỡng 0 nếu chưa cấu hình; quy ước dùng chung với HR đang chờ duyệt.
+-- Hiện kho dùng ngưỡng 0 nếu chưa cấu hình; quy ước dùng chung với HR đã được duyệt (D2-02).
 CREATE VIEW vw_inventory_stock AS
 SELECT i.branch_id, i.ingredient_id, i.unit, i.received AS quantity_received,
        i.consumed AS quantity_consumed, i.remaining AS quantity_remaining,

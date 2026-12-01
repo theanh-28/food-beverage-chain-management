@@ -120,3 +120,10 @@ Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. 
 ### Đề xuất Inventory trong issue #2
 
 Chi tiết giao dịch, ngưỡng, thời điểm phân kỳ và cách kiểm thử ở [tài liệu module Inventory](../database/modules/inventory/README.md). Nhánh này đề xuất thay toàn bộ công thức trong một transaction trước lần bán đầu tiên, dùng mã quyền `NHAP_HANG` khi nhập kho và trả tồn cuối kỳ gồm cả số dư đầu kỳ. Chờ leader duyệt migration và thống nhất mã quyền với HR trước khi bật Registry.
+
+### Quy tắc nhập hàng và cảnh báo tồn
+
+Trưởng nhóm duyệt ngày 01/12/2026 trong PR #8.
+
+- D2-01a/b: phiếu nhập mới yêu cầu nhà cung cấp `HOP_TAC` và mọi nguyên liệu `DANG_DUNG`. Từ chối toàn bộ phiếu nếu một điều kiện sai. Trạng thái mới chỉ áp dụng cho giao dịch mới, lịch sử phiếu và công thức vẫn tra cứu được.
+- D2-02: Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về mà chưa có dòng `TON`. Cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng. Tồn bằng ngưỡng không cảnh báo. Đây là quy tắc hiển thị, không tạo dòng ngưỡng và không chặn bán.

@@ -221,10 +221,37 @@ def test_history_and_configured_threshold(inventory):
                    received_at="2026-11-01T08:00+07")
     saved = run("create_receipt", receipt=receipt,
                 lines=[dict(ingredient_id="NL1", quantity=5, unit_price=2)])[0]
+    assert run("low_stock") == []  # Tồn dương, chưa đặt ngưỡng.
+    active_line = dict(ingredient_id="NL1", quantity=1, unit_price=2)
     run("save_supplier", supplier={"supplier_id": "NCC1", "status": "NGUNG_HOP_TAC"})
+    run("create_receipt", receipt=receipt, lines=[active_line], expected=400)
+    run("save_supplier", supplier={"supplier_id": "NCC1", "status": "HOP_TAC"})
+    ingredient(run, "NL2")
     run("save_ingredient", ingredient={"ingredient_id": "NL1", "status": "NGUNG_DUNG"})
+    run("create_receipt", receipt=receipt,
+        lines=[dict(active_line, ingredient_id="NL2"), active_line], expected=400)
+    assert [r["receipt_id"] for r in run("list_receipts")] == [saved["receipt_id"]]
     assert run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"] == saved["lines"]
     assert run("product_detail", product_id="SP1")[0]["quantity"] == 1
     for threshold, below in [(0, False), (5, False), (6, True)]:
         run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=threshold)
         assert run("list_stock", branch_id="CN1")[0]["below_threshold"] is below
+
+
+def test_negative_stock_without_configured_threshold(inventory):
+    run, url = inventory
+    ingredient(run, "NL1")
+    product(run, "SP1")
+    run("save_recipe", product_id="SP1", lines=[dict(ingredient_id="NL1", quantity=3)])
+    with psycopg.connect(url) as conn:
+        conn.execute("""INSERT INTO don_hang
+            (ma_don,thoi_diem_tao,so_phuc_vu,kenh_ban,trang_thai_don,ma_cn,ma_nv_lap)
+            VALUES ('D1',now(),1,'TAI_CHO','HOAN_TAT','CN1','NV1')""")
+        conn.execute("INSERT INTO dong_don VALUES ('D1',1,'SP1',1,15,NULL,NULL)")
+    for configured in [False, True]:
+        if configured:
+            run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=0)
+        row, = run("low_stock", branch_id="CN1")
+        assert (row["ingredient_id"], row["quantity_remaining"], row["minimum_threshold"]) == ("NL1", -3, 0)
+        with psycopg.connect(url) as conn:
+            assert conn.execute("SELECT count(*) FROM ton").fetchone()[0] == int(configured)

@@ -17,27 +17,12 @@ Tiêu hao bằng số lượng của **từng dòng** (gồm topping) nhân vớ
 
 Các hàm dùng chung và trigger cài một lần qua migration. File `tests/fixture.sql` chỉ dành cho schema kiểm thử và mô phỏng kết quả của HR.
 
-## Quyết định còn chờ trong review #8
+## Quyết định đã duyệt cho R-01 và R-02
 
-### R-01 — Mã ngừng sử dụng trên phiếu nhập mới
+Trưởng nhóm duyệt ngày 01/12/2026 trong PR #8.
 
-Hiện hàm tạo phiếu kiểm tra quyền HR và sự tồn tại của mã. Nhờ nhóm trưởng chọn **cho phép** hoặc **từ chối tạo phiếu** cho từng trường hợp dưới đây, giả sử các điều kiện khác đều hợp lệ.
-
-| Trường hợp | Quyết định của nhóm trưởng |
-|---|---|
-| Nhà cung cấp đã chuyển sang `NGUNG_HOP_TAC`, mọi nguyên liệu vẫn đang dùng | Chờ chốt |
-| Nhà cung cấp đang hợp tác, một dòng phiếu có nguyên liệu `NGUNG_DUNG` | Chờ chốt |
-
-Quyết định áp dụng cho phiếu mới. Phiếu và công thức lịch sử vẫn cần tra cứu được sau khi đổi trạng thái.
-
-### R-02 — Cảnh báo khi chưa đặt ngưỡng tồn
-
-Ví dụ một chi nhánh còn **−3 g** nguyên liệu và chưa có dòng `TON` cho nguyên liệu đó. Màn hình kho hiện báo dưới ngưỡng 0, còn dashboard HR bỏ qua cặp chi nhánh và nguyên liệu này. Nhờ nhóm trưởng thống nhất với HR và chọn quy tắc cho cả hai màn hình.
-
-- **A.** Dùng ngưỡng mặc định 0. Cả hai màn hình đều cảnh báo trong ví dụ trên.
-- **B.** Chỉ cảnh báo khi đã đặt ngưỡng. Cả hai màn hình đều bỏ qua cảnh báo trong ví dụ trên.
-
-**Quyết định của nhóm trưởng:** Chờ chọn A hoặc B. Khi đã chốt, đối chiếu hai màn hình với cùng chi nhánh và kỳ báo cáo cho ba trường hợp: tồn âm chưa đặt ngưỡng, tồn âm với ngưỡng 0 đã đặt và tồn đúng bằng ngưỡng.
+- D2-01a/b: phiếu nhập mới yêu cầu nhà cung cấp `HOP_TAC` và mọi nguyên liệu `DANG_DUNG`. Từ chối toàn bộ phiếu nếu một điều kiện sai. Trạng thái mới chỉ áp dụng cho giao dịch mới, lịch sử phiếu và công thức vẫn tra cứu được.
+- D2-02: Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về mà chưa có dòng `TON`. Cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng. Tồn bằng ngưỡng không cảnh báo. Đây là quy tắc hiển thị, không tạo dòng ngưỡng và không chặn bán.
 
 ### Chuẩn bị migration
 
