@@ -27,6 +27,35 @@ def test_all_sales_operations_have_executable_sql():
         assert expected.lower() in executable.lower(), filename
 
 
+def test_sales_add_line_locks_product_rows_against_inventory_updates():
+    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+    add_line = objects.split("CREATE OR REPLACE FUNCTION fn_sales_add_line", 1)[1].split(
+        "CREATE OR REPLACE FUNCTION fn_sales_update_line", 1
+    )[0]
+    assert re.search(
+        r"FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN'\\s+FOR SHARE",
+        add_line,
+        flags=re.IGNORECASE,
+    )
+    assert re.search(r"FOR SHARE OF sp", add_line, flags=re.IGNORECASE)
+
+
+def test_sales_list_orders_accepts_null_filters(database_url):
+    import psycopg
+
+    statement = (SALES / "queries/list_orders.sql").read_text(encoding="utf-8")
+    params = {
+        "branch_id": None,
+        "date_from": None,
+        "date_to": None,
+        "status": None,
+    }
+    with psycopg.connect(database_url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(statement, params)
+            cur.fetchall()
+
+
 def test_sales_objects_define_calculation_and_workflows():
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
     required = [
@@ -138,6 +167,18 @@ def test_sales_happy_path_and_order_totals(database_url):
                     (order_id,),
                 )
                 assert cur.fetchone()[1] == "DA_XAC_NHAN"
+
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_change_status(%s,'DANG_CHE_BIEN','NV_SALES_EDGE')",
+                    (order_id,),
+                    "unpaid confirmed order entered preparation",
+                )
+                cur.execute(
+                    "SELECT trang_thai_don, trang_thai_tt FROM don_hang WHERE ma_don=%s",
+                    (order_id,),
+                )
+                assert cur.fetchone() == ("DA_XAC_NHAN", "CHUA_THANH_TOAN")
 
                 cur.execute(
                     "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
