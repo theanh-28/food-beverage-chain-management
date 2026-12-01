@@ -50,6 +50,36 @@ BEGIN
 END;
 $$;
 
+-- Rà soát JSON customer trước khi ghi: chỉ nhận string/null theo contract và giới hạn cột.
+CREATE OR REPLACE FUNCTION fn_sales_validate_customer(p_customer jsonb)
+RETURNS void LANGUAGE plpgsql AS $
+DECLARE field_name text; field_value jsonb;
+BEGIN
+    IF jsonb_typeof(p_customer) IS DISTINCT FROM 'object' THEN
+        RAISE EXCEPTION 'Thông tin khách hàng phải là object';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM jsonb_object_keys(p_customer) AS keys(key)
+        WHERE key NOT IN ('name','phone','delivery_address')
+    ) THEN
+        RAISE EXCEPTION 'Thông tin khách hàng có trường ngoài contract';
+    END IF;
+    FOR field_name, field_value IN SELECT key, value FROM jsonb_each(p_customer) LOOP
+        IF jsonb_typeof(field_value) NOT IN ('string','null') THEN
+            RAISE EXCEPTION 'Trường khách hàng % phải là string hoặc null', field_name;
+        END IF;
+    END LOOP;
+    IF jsonb_typeof(p_customer->'name')='string'
+       AND char_length(p_customer->>'name') > 120 THEN
+        RAISE EXCEPTION 'Tên khách hàng vượt 120 ký tự';
+    END IF;
+    IF jsonb_typeof(p_customer->'phone')='string'
+       AND char_length(p_customer->>'phone') > 20 THEN
+        RAISE EXCEPTION 'Số điện thoại khách hàng vượt 20 ký tự';
+    END IF;
+END;
+$;
+
 CREATE OR REPLACE FUNCTION fn_sales_create_draft(
     p_branch_id text, p_employee_id text, p_sales_channel text, p_customer jsonb
 ) RETURNS TABLE(order_id text, service_no integer, order_status text, created_at timestamptz)
@@ -63,14 +93,11 @@ BEGIN
     IF p_sales_channel NOT IN ('TAI_CHO','MANG_DI','GIAO_HANG') THEN
         RAISE EXCEPTION 'Kênh bán không hợp lệ';
     END IF;
-    IF jsonb_typeof(v_customer) <> 'object' OR
-       EXISTS (SELECT 1 FROM jsonb_object_keys(v_customer) AS keys(key)
-               WHERE key NOT IN ('name','phone','delivery_address')) THEN
-        RAISE EXCEPTION 'Thông tin khách hàng không đúng contract';
-    END IF;
+    PERFORM fn_sales_validate_customer(v_customer);
     IF p_sales_channel = 'GIAO_HANG' AND
-       (NULLIF(v_customer->>'name','') IS NULL OR NULLIF(v_customer->>'phone','') IS NULL
-        OR NULLIF(v_customer->>'delivery_address','') IS NULL) THEN
+       (NULLIF(btrim(v_customer->>'name'),'') IS NULL
+        OR NULLIF(btrim(v_customer->>'phone'),'') IS NULL
+        OR NULLIF(btrim(v_customer->>'delivery_address'),'') IS NULL) THEN
         RAISE EXCEPTION 'Đơn giao hàng cần tên, số điện thoại và địa chỉ';
     END IF;
     PERFORM fn_sales_require_permission(p_employee_id, 'SELL', p_branch_id, v_now);
@@ -201,9 +228,8 @@ BEGIN
         RAISE EXCEPTION 'Loại giảm giá không hợp lệ';
     END IF;
     IF p_discount_value IS NOT NULL AND p_discount_value < 0 THEN RAISE EXCEPTION 'Giá trị giảm âm'; END IF;
-    IF c IS NOT NULL AND (jsonb_typeof(c)<>'object' OR EXISTS(
-        SELECT 1 FROM jsonb_object_keys(c) AS keys(key) WHERE key NOT IN ('name','phone','delivery_address'))) THEN
-        RAISE EXCEPTION 'Thông tin khách hàng không đúng contract';
+    IF c IS NOT NULL THEN
+        PERFORM fn_sales_validate_customer(c);
     END IF;
     UPDATE don_hang SET
         kenh_ban=COALESCE(p_sales_channel,kenh_ban),
@@ -219,7 +245,8 @@ BEGIN
     WHERE ma_don=p_order_id;
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id;
     IF d.kenh_ban='GIAO_HANG' AND
-       (NULLIF(d.ten_khach,'') IS NULL OR NULLIF(d.sdt_khach,'') IS NULL OR NULLIF(d.dia_chi_nhan,'') IS NULL) THEN
+       (NULLIF(btrim(d.ten_khach),'') IS NULL OR NULLIF(btrim(d.sdt_khach),'') IS NULL
+        OR NULLIF(btrim(d.dia_chi_nhan),'') IS NULL) THEN
         RAISE EXCEPTION 'Đơn giao hàng cần đủ thông tin khách hàng';
     END IF;
     IF d.loai_giam='KHONG_GIAM' AND d.gia_tri_giam<>0 THEN RAISE EXCEPTION 'KHONG_GIAM phải có giá trị 0'; END IF;
