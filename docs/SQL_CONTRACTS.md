@@ -119,7 +119,9 @@ Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. 
 
 ### Đề xuất Inventory trong issue #2
 
-Chi tiết giao dịch, ngưỡng, thời điểm phân kỳ và cách kiểm thử ở [tài liệu module Inventory](../database/modules/inventory/README.md). Nhánh này đề xuất thay toàn bộ công thức trong một transaction trước lần bán đầu tiên, dùng mã quyền `NHAP_HANG` khi nhập kho và trả tồn cuối kỳ gồm cả số dư đầu kỳ. Chờ leader duyệt migration và thống nhất mã quyền với HR trước khi bật Registry.
+Chi tiết giao dịch, ngưỡng, thời điểm phân kỳ và cách kiểm thử ở [tài liệu module Inventory](../database/modules/inventory/README.md). Nhánh này đề xuất thay toàn bộ công thức trong một transaction trước lần bán đầu tiên và trả tồn cuối kỳ gồm cả số dư đầu kỳ. Migration vẫn chờ trưởng nhóm cấp số và duyệt trước khi bật Registry.
+
+Trưởng nhóm đã duyệt mã quyền chung `SELL` cho bán hàng và `NHAP_HANG` cho nhập hàng. Hai mã phân biệt chữ hoa, chữ thường và không có khoảng trắng ở hai đầu. [Quyết định tại PR #6](https://github.com/theanh-28/food-beverage-chain-management/pull/6#discussion_r4742654505)
 
 ### Quy tắc nhập hàng và cảnh báo tồn
 

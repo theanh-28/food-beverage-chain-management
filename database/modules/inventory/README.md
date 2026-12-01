@@ -7,7 +7,7 @@ Nhánh `feat/sql-inventory` triển khai 14 operation trong Registry. Đề xu�
 - Tạo hoặc cập nhật bằng mã. Thuộc tính bỏ qua giữ giá trị cũ. Trường nullable có thể xóa bằng JSON null. Giá bán mới áp dụng cho lần bán sau. Đơn giá chốt vẫn nằm ở dòng đơn.
 - Tạo sản phẩm rồi khai báo công thức bằng danh sách các cặp nguyên liệu – định lượng. Mỗi lần lưu sẽ thay cả danh sách trong cùng transaction. Lỗi ở một dòng khôi phục công thức trước đó. Dòng bán yêu cầu sản phẩm có công thức, kể cả topping. Khi sản phẩm đã có dòng đơn, muốn đổi công thức hoặc đổi tên/size/loại thì tạo mã sản phẩm mới.
 - Dùng trạng thái để ngừng sử dụng danh mục. Đơn vị nguyên liệu được giữ cố định sau khi dùng trong công thức, phiếu nhập hoặc ngưỡng tồn.
-- Phiếu nhập gọi hàm HR `fn_check_employee_permission(employee_id, 'NHAP_HANG', branch_id, received_at)`. Mã quyền `NHAP_HANG` là đề xuất cần HR thống nhất. Khi quyền hợp lệ, header và toàn bộ dòng được lưu trong transaction của Executor. Sequence cấp mã PN, có thể bỏ số khi rollback. Múi giờ mặc định của thời điểm nhập là Việt Nam.
+- Phiếu nhập gọi hàm HR `fn_check_employee_permission(employee_id, 'NHAP_HANG', branch_id, received_at)`. HR và Inventory dùng mã quyền nhập hàng đã duyệt `NHAP_HANG`. Mã phân biệt chữ hoa, chữ thường và không có khoảng trắng ở hai đầu. Khi quyền hợp lệ, header và toàn bộ dòng được lưu trong transaction của Executor. Sequence cấp mã PN, có thể bỏ số khi rollback. Múi giờ mặc định của thời điểm nhập là Việt Nam.
 
 ## Tồn và cảnh báo
 
