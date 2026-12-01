@@ -104,9 +104,9 @@ BEGIN
     END IF;
     PERFORM fn_sales_validate_customer(v_customer);
     IF p_sales_channel = 'GIAO_HANG' AND
-       (NULLIF(btrim(v_customer->>'name'),'') IS NULL
-        OR NULLIF(btrim(v_customer->>'phone'),'') IS NULL
-        OR NULLIF(btrim(v_customer->>'delivery_address'),'') IS NULL) THEN
+       (NULLIF(regexp_replace(v_customer->>'name', '[[:space:]]', '', 'g'), '') IS NULL
+        OR NULLIF(regexp_replace(v_customer->>'phone', '[[:space:]]', '', 'g'), '') IS NULL
+        OR NULLIF(regexp_replace(v_customer->>'delivery_address', '[[:space:]]', '', 'g'), '') IS NULL) THEN
         RAISE EXCEPTION 'Đơn giao hàng cần tên, số điện thoại và địa chỉ';
     END IF;
     PERFORM fn_sales_require_permission(p_employee_id, 'SELL', p_branch_id, v_now);
@@ -263,8 +263,9 @@ BEGIN
     WHERE ma_don=p_order_id;
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id;
     IF d.kenh_ban='GIAO_HANG' AND
-       (NULLIF(btrim(d.ten_khach),'') IS NULL OR NULLIF(btrim(d.sdt_khach),'') IS NULL
-        OR NULLIF(btrim(d.dia_chi_nhan),'') IS NULL) THEN
+       (NULLIF(regexp_replace(d.ten_khach, '[[:space:]]', '', 'g'), '') IS NULL
+        OR NULLIF(regexp_replace(d.sdt_khach, '[[:space:]]', '', 'g'), '') IS NULL
+        OR NULLIF(regexp_replace(d.dia_chi_nhan, '[[:space:]]', '', 'g'), '') IS NULL) THEN
         RAISE EXCEPTION 'Đơn giao hàng cần đủ thông tin khách hàng';
     END IF;
     IF d.loai_giam='KHONG_GIAM' AND d.gia_tri_giam<>0 THEN RAISE EXCEPTION 'KHONG_GIAM phải có giá trị 0'; END IF;
@@ -311,8 +312,17 @@ BEGIN
     IF d.trang_thai_don <> 'DA_XAC_NHAN' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
         RAISE EXCEPTION 'Đơn phải ở DA_XAC_NHAN và chưa thanh toán';
     END IF;
-    IF NULLIF(btrim(p_payment_method),'') IS NULL THEN RAISE EXCEPTION 'Thiếu phương thức thanh toán'; END IF;
-    IF p_reference IS NOT NULL AND length(p_reference)>100 THEN RAISE EXCEPTION 'Mã tham chiếu quá dài'; END IF;
+    IF p_payment_method NOT IN ('TIEN_MAT','CHUYEN_KHOAN') THEN
+        RAISE EXCEPTION 'Phương thức thanh toán không hợp lệ';
+    END IF;
+    IF p_reference IS NOT NULL AND
+       (length(p_reference)>100
+        OR NULLIF(regexp_replace(p_reference, '[[:space:]]', '', 'g'), '') IS NULL) THEN
+        RAISE EXCEPTION 'Mã tham chiếu phải có nội dung và không quá 100 ký tự';
+    END IF;
+    IF p_payment_method='CHUYEN_KHOAN' AND p_reference IS NULL THEN
+        RAISE EXCEPTION 'Chuyển khoản bắt buộc có mã tham chiếu';
+    END IF;
     SELECT * INTO totals FROM fn_calculate_order_totals(p_order_id);
     UPDATE don_hang SET phuong_thuc_tt=p_payment_method,ma_tham_chieu=p_reference,
         thoi_diem_tt=v_now,trang_thai_tt='DA_THANH_TOAN'
@@ -339,8 +349,9 @@ BEGIN
         RAISE EXCEPTION 'Chỉ chuyển đơn đã xác nhận và thanh toán sang chế biến';
     ELSIF p_status='HOAN_TAT' AND (d.trang_thai_don<>'DANG_CHE_BIEN' OR d.trang_thai_tt<>'DA_THANH_TOAN') THEN
         RAISE EXCEPTION 'Chỉ hoàn tất đơn đang chế biến và đã thanh toán';
-    ELSIF p_status='HUY' AND (d.trang_thai_tt='DA_THANH_TOAN' OR d.trang_thai_don IN ('HOAN_TAT','HUY')) THEN
-        RAISE EXCEPTION 'Không thể hủy đơn đã thanh toán, hoàn tất hoặc đã hủy';
+    ELSIF p_status='HUY' AND
+       (d.trang_thai_tt<>'CHUA_THANH_TOAN' OR d.trang_thai_don NOT IN ('NHAP','DA_XAC_NHAN')) THEN
+        RAISE EXCEPTION 'Chỉ hủy đơn NHAP hoặc DA_XAC_NHAN chưa thanh toán';
     END IF;
     UPDATE don_hang SET trang_thai_don=p_status WHERE ma_don=p_order_id;
     RETURN QUERY SELECT p_order_id,p_status,d.trang_thai_tt::text;
