@@ -105,9 +105,6 @@ BEGIN
     SELECT * INTO p FROM san_pham WHERE ma_sp=p_product_id AND trang_thai_sp='DANG_BAN';
     IF NOT FOUND THEN RAISE EXCEPTION 'Sản phẩm không tồn tại hoặc ngừng bán'; END IF;
     IF p_quantity IS NULL OR p_quantity <= 0 THEN RAISE EXCEPTION 'Số lượng phải dương'; END IF;
-    IF NOT EXISTS (SELECT 1 FROM cong_thuc WHERE ma_sp=p_product_id) THEN
-        RAISE EXCEPTION 'Sản phẩm chưa có công thức nguyên liệu';
-    END IF;
     IF p.loai_sp='DO_UONG' AND (p_quantity <> 1 OR p_parent_line IS NOT NULL) THEN
         RAISE EXCEPTION 'Mỗi dòng đồ uống chỉ có số lượng 1 và không có dòng cha';
     ELSIF p.loai_sp='DO_AN_VAT' AND p_parent_line IS NOT NULL THEN
@@ -206,7 +203,11 @@ BEGIN
     UPDATE don_hang SET
         kenh_ban=COALESCE(p_sales_channel,kenh_ban),
         loai_giam=COALESCE(p_discount_type,loai_giam),
-        gia_tri_giam=COALESCE(p_discount_value,gia_tri_giam),
+        gia_tri_giam=CASE
+            WHEN p_discount_value IS NOT NULL THEN p_discount_value
+            WHEN p_discount_type='KHONG_GIAM' THEN 0
+            ELSE gia_tri_giam
+        END,
         ten_khach=CASE WHEN c IS NULL THEN ten_khach ELSE c->>'name' END,
         sdt_khach=CASE WHEN c IS NULL THEN sdt_khach ELSE c->>'phone' END,
         dia_chi_nhan=CASE WHEN c IS NULL THEN dia_chi_nhan ELSE c->>'delivery_address' END
