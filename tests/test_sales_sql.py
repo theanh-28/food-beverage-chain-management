@@ -298,6 +298,45 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     "unknown customer field was accepted",
                 )
 
+                for customer_json in (
+                    '{"name":true}',
+                    '{"phone":123}',
+                    '{"delivery_address":{}}',
+                    '{"name":"   ","phone":"   ","delivery_address":"   "}',
+                ):
+                    _expect_sales_error(
+                        conn,
+                        """
+                        SELECT * FROM fn_sales_create_draft(
+                            'CN_SALES_EDGE','NV_SALES_EDGE','GIAO_HANG',%s::jsonb
+                        )
+                        """,
+                        (customer_json,),
+                        f"invalid customer payload was accepted: {customer_json}",
+                    )
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI',
+                        jsonb_build_object('name', repeat('x', 121))
+                    )
+                    """,
+                    (),
+                    "customer name longer than 120 characters was accepted",
+                )
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI',
+                        jsonb_build_object('phone', repeat('1', 21))
+                    )
+                    """,
+                    (),
+                    "customer phone longer than 20 characters was accepted",
+                )
+
                 cur.execute(
                     """
                     CREATE OR REPLACE FUNCTION fn_check_employee_permission(
@@ -333,6 +372,21 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     """
                 )
                 empty_order_id = cur.fetchone()[0]
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_update_order(
+                        %s,NULL,NULL,NULL,'{"name":false}'::jsonb
+                    )
+                    """,
+                    (empty_order_id,),
+                    "update_order accepted a non-string customer field",
+                )
+                cur.execute(
+                    "SELECT ten_khach FROM don_hang WHERE ma_don=%s",
+                    (empty_order_id,),
+                )
+                assert cur.fetchone()[0] is None
                 _expect_sales_error(
                     conn,
                     "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_EDGE')",
