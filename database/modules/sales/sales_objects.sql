@@ -3,6 +3,8 @@
 
 CREATE SEQUENCE IF NOT EXISTS seq_sales_order_id;
 
+-- B08/B10/B11: nguồn tính tiền duy nhất cho đơn hàng; được Sales và Analytics dùng chung.
+-- Input: mã đơn. Output: tiền hàng, giảm thực tế, phải trả và hai trạng thái; không ghi dữ liệu.
 CREATE OR REPLACE FUNCTION fn_calculate_order_totals(p_order_id text)
 RETURNS TABLE (
     merchandise_amount numeric(14,2),
@@ -36,6 +38,8 @@ LANGUAGE sql STABLE AS $$
     FROM calculated;
 $$;
 
+-- B02: ủy quyền kiểm tra quyền/ca cho HR; Sales không tự suy diễn quyền nhân viên.
+-- Input: nhân viên, quyền, chi nhánh, thời điểm. HR cung cấp allowed/reason_code.
 CREATE OR REPLACE FUNCTION fn_sales_require_permission(
     p_employee_id text, p_permission text, p_branch_id text, p_at timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
@@ -51,6 +55,8 @@ END;
 $$;
 
 -- Rà soát JSON customer trước khi ghi: chỉ nhận string/null theo contract và giới hạn cột.
+-- B09: xác thực customer JSON dùng chung cho tạo/cập nhật đơn; không áp đặt định dạng SĐT ngoài contract.
+-- Giới hạn name/phone khớp cột don_hang; address là TEXT nên không tự đặt giới hạn.
 CREATE OR REPLACE FUNCTION fn_sales_validate_customer(p_customer jsonb)
 RETURNS void LANGUAGE plpgsql AS $
 DECLARE field_name text; field_value jsonb;
@@ -80,6 +86,9 @@ BEGIN
 END;
 $;
 
+-- R6/B02/B09: tạo đơn NHAP, xác thực quyền SELL và thông tin giao hàng.
+-- Advisory lock theo chi nhánh-ngày bảo vệ số phục vụ; sequence cấp mã đơn không trùng.
+-- v_now được ghi nhận tại lúc bắt đầu request; thời điểm nghiệp vụ truyền sang HR cùng giá trị.
 CREATE OR REPLACE FUNCTION fn_sales_create_draft(
     p_branch_id text, p_employee_id text, p_sales_channel text, p_customer jsonb
 ) RETURNS TABLE(order_id text, service_no integer, order_status text, created_at timestamptz)
@@ -117,6 +126,9 @@ BEGIN
 END;
 $$;
 
+-- R7/B06/B11: thêm món/topping trong đơn NHAP chưa thanh toán.
+-- Khóa đơn trước, sau đó FOR SHARE sản phẩm/cha để tuần tự hóa với Inventory FOR UPDATE.
+-- Giá hiện tại được lưu vào don_gia_chot; topping chỉ được gắn trực tiếp vào đồ uống cùng đơn.
 CREATE OR REPLACE FUNCTION fn_sales_add_line(
     p_order_id text,p_product_id text,p_quantity integer,p_parent_line integer,p_note text
 ) RETURNS TABLE(order_id text,line_no integer,product_id text,quantity integer,parent_line integer,order_status text)
@@ -159,6 +171,8 @@ BEGIN
 END;
 $$;
 
+-- R7/B06/B11: sửa số lượng/ghi chú khi đơn còn NHAP; khóa đơn rồi khóa dòng.
+-- Không đổi sản phẩm hoặc giá chốt; đồ uống luôn có số lượng đúng 1.
 CREATE OR REPLACE FUNCTION fn_sales_update_line(
     p_order_id text,p_line_no integer,p_quantity integer,p_note text
 ) RETURNS TABLE(order_id text,line_no integer,product_id text,quantity integer,parent_line integer,order_status text)
@@ -185,6 +199,8 @@ BEGIN
 END;
 $$;
 
+-- R7/B06/B11: chỉ xóa dòng trong đơn NHAP chưa thanh toán; khóa đơn trước khi kiểm tra.
+-- Không xóa đồ uống khi còn topping con; người dùng phải xóa topping trước.
 CREATE OR REPLACE FUNCTION fn_sales_delete_line(p_order_id text,p_line_no integer)
 RETURNS TABLE(order_id text,line_no integer,deleted boolean)
 LANGUAGE plpgsql AS $$
@@ -206,6 +222,8 @@ BEGIN
 END;
 $$;
 
+-- R6/R8/R10/B08-B11: cập nhật kênh, customer và giảm giá; khóa đơn trước khi đọc trạng thái.
+-- Giảm giá được cap ở tiền hàng trong fn_calculate_order_totals; không sửa đơn đã trả/hoàn tất/hủy.
 CREATE OR REPLACE FUNCTION fn_sales_update_order(
     p_order_id text,p_sales_channel text,p_discount_type text,p_discount_value numeric,p_customer jsonb
 ) RETURNS TABLE(order_id text,sales_channel text,discount_type text,discount_value numeric,actual_discount numeric,amount_due numeric)
@@ -256,6 +274,8 @@ BEGIN
 END;
 $$;
 
+-- R7/R9/R10/B02/B06-B11: xác nhận đơn NHAP có món chính và chưa thanh toán.
+-- Chốt giá danh mục vào dong_don tại thời điểm xác nhận; HR kiểm quyền SELL trong cùng transaction.
 CREATE OR REPLACE FUNCTION fn_sales_confirm_order(p_order_id text,p_employee_id text)
 RETURNS TABLE(order_id text,order_status text,confirmed_at timestamptz,merchandise_amount numeric,actual_discount numeric,amount_due numeric)
 LANGUAGE plpgsql AS $$
@@ -279,6 +299,8 @@ BEGIN
 END;
 $$;
 
+-- R9-R10/B10-B11: thanh toán đúng một lần cho đơn DA_XAC_NHAN.
+-- FOR UPDATE trên don_hang tuần tự hóa thanh toán cạnh tranh; amount_due lấy từ hàm tính chung.
 CREATE OR REPLACE FUNCTION fn_sales_pay_order(p_order_id text,p_payment_method text,p_reference text)
 RETURNS TABLE(order_id text,payment_status text,paid_at timestamptz,amount_due numeric)
 LANGUAGE plpgsql AS $$
@@ -299,6 +321,8 @@ BEGIN
 END;
 $$;
 
+-- R9/B10-B11: chuyển DANG_CHE_BIEN/HOAN_TAT/HUY theo state machine.
+-- Chế biến và hoàn tất yêu cầu đã thanh toán; đơn đã thanh toán không được hủy khi chưa có refund.
 CREATE OR REPLACE FUNCTION fn_sales_change_status(p_order_id text,p_status text,p_employee_id text)
 RETURNS TABLE(order_id text,order_status text,payment_status text)
 LANGUAGE plpgsql AS $$
