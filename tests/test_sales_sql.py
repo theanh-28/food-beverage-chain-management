@@ -395,3 +395,132 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
         finally:
             conn.rollback()
 
+
+def test_sales_payment_lock_with_two_connections(database_url):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import time
+
+    import psycopg
+
+    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+    with psycopg.connect(database_url) as setup_conn:
+        with setup_conn.cursor() as cur:
+            cur.execute(
+                """
+                CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                    employee_id text, permission text, branch_id text, occurred_at timestamptz
+                ) RETURNS TABLE(allowed boolean, reason_code text)
+                LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                """
+            )
+            cur.execute(objects)
+            cur.execute(
+                """
+                INSERT INTO chi_nhanh
+                (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+                VALUES ('CN_SALES_LOCK','Sales lock','Test address','0900000020',
+                        CURRENT_DATE,'HOAT_DONG','NV_SALES_LOCK');
+                INSERT INTO nhan_vien
+                (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+                 luong_ca_nhan,ma_cn)
+                VALUES ('NV_SALES_LOCK','Sales lock tester','0900000021','sales-lock@example.test',
+                        CURRENT_DATE,'DANG_LAM','THU_NGAN',0,'CN_SALES_LOCK');
+                INSERT INTO san_pham
+                (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                VALUES ('SP_SALES_LOCK','Lock drink','M','DO_UONG','DANG_BAN',100);
+                """
+            )
+            cur.execute(
+                """
+                SELECT * FROM fn_sales_create_draft(
+                    'CN_SALES_LOCK','NV_SALES_LOCK','MANG_DI','{}'::jsonb
+                )
+                """
+            )
+            order_id = cur.fetchone()[0]
+            cur.execute(
+                "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_LOCK',1,NULL,NULL)",
+                (order_id,),
+            )
+            cur.execute(
+                "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_LOCK')",
+                (order_id,),
+            )
+
+    first_connection = psycopg.connect(database_url)
+    second_started = Event()
+    try:
+        with first_connection.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                (order_id,),
+            )
+            assert cur.fetchone()[1] == "DA_THANH_TOAN"
+
+        def attempt_second_payment():
+            with psycopg.connect(database_url) as second_connection:
+                second_started.set()
+                try:
+                    with second_connection.cursor() as cur:
+                        cur.execute(
+                            "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                            (order_id,),
+                        )
+                        cur.fetchone()
+                    return "paid"
+                except psycopg.errors.RaiseException:
+                    second_connection.rollback()
+                    return "rejected"
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            second_payment = executor.submit(attempt_second_payment)
+            assert second_started.wait(timeout=5), "second payment did not start"
+
+            deadline = time.monotonic() + 5
+            waiting_on_order_lock = False
+            with psycopg.connect(database_url) as monitor:
+                while time.monotonic() < deadline:
+                    waiting = monitor.execute(
+                        """
+                        SELECT count(*)
+                        FROM pg_stat_activity
+                        WHERE pid <> pg_backend_pid()
+                          AND datname = current_database()
+                          AND wait_event_type = 'Lock'
+                          AND query ILIKE '%fn_sales_pay_order%'
+                        """
+                    ).fetchone()[0]
+                    if waiting:
+                        waiting_on_order_lock = True
+                        break
+                    time.sleep(0.05)
+
+            assert waiting_on_order_lock, "second payment did not wait for the first transaction lock"
+            first_connection.commit()
+            assert second_payment.result(timeout=5) == "rejected"
+
+        with psycopg.connect(database_url) as verify_conn:
+            paid_count = verify_conn.execute(
+                """
+                SELECT count(*)
+                FROM don_hang
+                WHERE ma_don=%s AND trang_thai_tt='DA_THANH_TOAN'
+                """,
+                (order_id,),
+            ).fetchone()[0]
+            assert paid_count == 1
+    finally:
+        if not first_connection.closed:
+            first_connection.rollback()
+            first_connection.close()
+
+    with psycopg.connect(database_url) as cleanup_conn:
+        cleanup_conn.execute("DELETE FROM don_hang WHERE ma_don=%s", (order_id,))
+        cleanup_conn.execute(
+            "UPDATE chi_nhanh SET ma_nv_phu_trach=NULL WHERE ma_cn='CN_SALES_LOCK'"
+        )
+        cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv='NV_SALES_LOCK'")
+        cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn='CN_SALES_LOCK'")
+        cleanup_conn.execute("DELETE FROM san_pham WHERE ma_sp='SP_SALES_LOCK'")
+
