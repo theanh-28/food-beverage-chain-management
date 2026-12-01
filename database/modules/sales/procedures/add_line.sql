@@ -1,5 +1,5 @@
--- PENDING - sales.add_line - Phụ trách: Hoàng Hoài Nam.
--- Input: order_id, product_id:string; quantity:integer; parent_line:integer?, note:string?.
--- Bảng: dong_don, don_hang, san_pham; R7,B06,B11.
--- Transaction có; output line_no và dòng đã lưu. Topping phải có cha đồ uống trong cùng đơn.
--- Test topping sai cha, topping nhiều cấp, ly đồ uống quantity khác 1 và đơn đã thanh toán.
+-- sales.add_line: khóa đơn, kiểm loại sản phẩm/topping và chốt giá hiện tại.
+SELECT * FROM fn_sales_add_line(
+    %(order_id)s::text, %(product_id)s::text, %(quantity)s::integer,
+    %(parent_line)s::integer, %(note)s::text
+);
