@@ -44,8 +44,8 @@ BEGIN
     SELECT * INTO result
     FROM fn_check_employee_permission(p_employee_id, p_permission, p_branch_id, p_at);
     IF NOT COALESCE(result.allowed, false) THEN
-        RAISE EXCEPTION 'Không đủ quyền hoặc phân công: %', COALESCE(result.reason_code, 'UNKNOWN')
-            USING ERRCODE = '42501';
+        -- P0001 (RaiseException) là lỗi nghiệp vụ và được API ánh xạ thành HTTP 400.
+        RAISE EXCEPTION 'Không đủ quyền hoặc phân công: %', COALESCE(result.reason_code, 'UNKNOWN');
     END IF;
 END;
 $$;
