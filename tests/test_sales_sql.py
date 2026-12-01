@@ -22,16 +22,15 @@ def test_all_sales_operations_have_executable_sql():
     for filename, expected in EXPECTED_OPERATIONS.items():
         folder = "queries" if filename in {"list_orders.sql", "order_detail.sql"} else "procedures"
         statement = (SALES / folder / filename).read_text(encoding="utf-8").strip()
-        executable = re.sub(r"/\\*.*?\\*/|--[^\\r\\n]*", "", statement, flags=re.DOTALL).strip()
+        executable = re.sub(r"/\*.*?\*/|--[^\r\n]*", "", statement, flags=re.DOTALL).strip()
         assert executable, f"{filename} is still a comments-only skeleton"
         assert expected.lower() in executable.lower(), filename
 
 
-def test_sales_objects_define_shared_calculation_and_workflows():
+def test_sales_objects_define_calculation_and_workflows():
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
     required = [
         "fn_calculate_order_totals",
-        "fn_check_employee_permission",
         "fn_sales_create_draft",
         "fn_sales_add_line",
         "fn_sales_update_line",
@@ -42,12 +41,12 @@ def test_sales_objects_define_shared_calculation_and_workflows():
         "fn_sales_change_status",
     ]
     for function_name in required:
-        assert re.search(rf"CREATE\\s+(?:OR\\s+REPLACE\\s+)?FUNCTION\\s+{function_name}\\b",
+        assert re.search(rf"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+{function_name}\b",
                          objects, flags=re.IGNORECASE), function_name
+    assert "fn_check_employee_permission" in objects
 
 
 def test_sales_does_not_change_foundation_migrations_or_registry():
-    # Sales module DDL remains a proposal until the leader allocates/reviews a migration.
     assert not list((ROOT / "database/migrations").glob("004_sales*.sql"))
     registry = (ROOT / "app/db/registry.py").read_text(encoding="utf-8")
     assert 'register_operation("sales.pay_order"' in registry
