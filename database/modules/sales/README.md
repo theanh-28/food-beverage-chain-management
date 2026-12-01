@@ -21,7 +21,7 @@ Các operation runtime trong `queries/` và `procedures/` gọi SQL object do mo
 
 ## Cài đặt và kiểm thử
 
-Leader cần tích hợp DDL từ `sales_objects.sql` vào migration mới sau khi review. Không sửa các migration foundation 001–003. Sau khi cài object HR và Sales vào PostgreSQL thử nghiệm, chạy các operation qua API/Executor với Registry bật tạm thời; cần bổ sung kiểm thử tích hợp cho topping, giảm giá, giá chốt, quyền/phân công và hai kết nối thanh toán đồng thời.
+Leader cần tích hợp DDL từ `sales_objects.sql` vào migration mới sau khi review. Không sửa các migration foundation 001–003. GitHub Actions hiện chạy migration foundation, Ruff và pytest. Test Sales cài DDL trong transaction có HR permission stub, sau đó chạy happy path tạo đơn → thêm dòng → giảm giá → xác nhận → thanh toán → hoàn tất; toàn bộ fixture được rollback. Đây chưa thay thế kiểm thử tích hợp với Function HR thật hoặc hai kết nối thanh toán đồng thời.
 
 ## Các điểm còn chờ review
 
