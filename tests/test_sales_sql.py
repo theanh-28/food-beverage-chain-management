@@ -173,3 +173,225 @@ def test_sales_happy_path_and_order_totals(database_url):
         finally:
             # The test must not leave fixtures, functions, or tables behind.
             conn.rollback()
+
+
+def _expect_sales_error(conn, statement, params, message):
+    import psycopg
+
+    try:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute(statement, params)
+    except psycopg.errors.RaiseException:
+        return
+    raise AssertionError(message)
+
+
+def test_sales_validation_rules_and_price_snapshot(database_url):
+    import psycopg
+
+    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+    with psycopg.connect(database_url) as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                    """
+                )
+                cur.execute(objects)
+                cur.execute(
+                    """
+                    INSERT INTO chi_nhanh
+                    (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+                    VALUES ('CN_SALES_EDGE','Sales edge','Test address','0900000010',
+                            CURRENT_DATE,'HOAT_DONG','NV_SALES_EDGE');
+                    INSERT INTO nhan_vien
+                    (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+                     luong_ca_nhan,ma_cn)
+                    VALUES ('NV_SALES_EDGE','Sales edge tester','0900000011','sales-edge@example.test',
+                            CURRENT_DATE,'DANG_LAM','THU_NGAN',0,'CN_SALES_EDGE');
+                    INSERT INTO san_pham
+                    (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                    VALUES
+                    ('SP_EDGE_DRINK','Edge drink','M','DO_UONG','DANG_BAN',100),
+                    ('SP_EDGE_FOOD','Edge food','M','DO_AN_VAT','DANG_BAN',50),
+                    ('SP_EDGE_TOPPING','Edge topping','M','TOPPING','DANG_BAN',20);
+                    """
+                )
+
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','GIAO_HANG','{}'::jsonb
+                    )
+                    """,
+                    (),
+                    "delivery draft without customer details was accepted",
+                )
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI',
+                        '{"unexpected":"value"}'::jsonb
+                    )
+                    """,
+                    (),
+                    "unknown customer field was accepted",
+                )
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_EDGE','NV_SALES_EDGE','MANG_DI','{}'::jsonb
+                    )
+                    """
+                )
+                order_id = cur.fetchone()[0]
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_add_line(
+                        %s,'SP_EDGE_FOOD',2,NULL,NULL
+                    )
+                    """,
+                    (order_id,),
+                )
+                food_line = cur.fetchone()[1]
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_add_line(
+                        %s,'SP_EDGE_DRINK',1,NULL,NULL
+                    )
+                    """,
+                    (order_id,),
+                )
+                drink_line = cur.fetchone()[1]
+
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_add_line(%s,'SP_EDGE_TOPPING',1,%s,NULL)",
+                    (order_id, food_line),
+                    "topping attached to a non-drink item was accepted",
+                )
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_add_line(
+                        %s,'SP_EDGE_TOPPING',1,%s,NULL
+                    )
+                    """,
+                    (order_id, drink_line),
+                )
+                topping_line = cur.fetchone()[1]
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_add_line(%s,'SP_EDGE_TOPPING',1,%s,NULL)",
+                    (order_id, topping_line),
+                    "nested topping was accepted",
+                )
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_delete_line(%s,%s)",
+                    (order_id, drink_line),
+                    "parent drink with an existing topping was deleted",
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_delete_line(%s,%s)",
+                    (order_id, topping_line),
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_delete_line(%s,%s)",
+                    (order_id, drink_line),
+                )
+
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_update_line(%s,%s,0,NULL)",
+                    (order_id, food_line),
+                    "zero quantity was accepted",
+                )
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_update_order(
+                        %s,NULL,'PHAN_TRAM',101,NULL
+                    )
+                    """,
+                    (order_id,),
+                    "discount percentage above 100 was accepted",
+                )
+
+                # Confirmation snapshots the current catalog price. Later catalog
+                # changes must not rewrite the confirmed order line.
+                cur.execute(
+                    "UPDATE san_pham SET gia_ban=60 WHERE ma_sp='SP_EDGE_FOOD'"
+                )
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_update_order(
+                        %s,NULL,'PHAN_TRAM',10,NULL
+                    )
+                    """,
+                    (order_id,),
+                )
+                assert cur.fetchone()[-1] == 108
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_EDGE')",
+                    (order_id,),
+                )
+                confirmation = cur.fetchone()
+                assert confirmation[1] == "DA_XAC_NHAN"
+                assert confirmation[-3:] == (120, 12, 108)
+
+                cur.execute(
+                    "UPDATE san_pham SET gia_ban=70 WHERE ma_sp='SP_EDGE_FOOD'"
+                )
+                cur.execute(
+                    "SELECT don_gia_chot FROM dong_don WHERE ma_don=%s AND so_dong=%s",
+                    (order_id, food_line),
+                )
+                assert cur.fetchone()[0] == 60
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                    (order_id,),
+                )
+                assert cur.fetchone()[1] == "DA_THANH_TOAN"
+
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_update_line(%s,%s,1,NULL)",
+                    (order_id, food_line),
+                    "paid order line was editable",
+                )
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_delete_line(%s,%s)",
+                    (order_id, food_line),
+                    "paid order line was deletable",
+                )
+                _expect_sales_error(
+                    conn,
+                    """
+                    SELECT * FROM fn_sales_update_order(
+                        %s,NULL,'SO_TIEN',5,NULL
+                    )
+                    """,
+                    (order_id,),
+                    "paid order header was editable",
+                )
+                _expect_sales_error(
+                    conn,
+                    "SELECT * FROM fn_sales_change_status(%s,'HOAN_TAT','NV_SALES_EDGE')",
+                    (order_id,),
+                    "unprepared order was moved directly to completed",
+                )
+        finally:
+            conn.rollback()
+
