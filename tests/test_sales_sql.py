@@ -960,6 +960,7 @@ def test_sales_payment_method_contract(database_url):
 
                 cash_order = confirmed_order()
                 invalid_payments = [
+                    (None, None),
                     ("CHUYEN_KHOAN", None),
                     ("CHUYEN_KHOAN", ""),
                     ("CHUYEN_KHOAN", "   "),
