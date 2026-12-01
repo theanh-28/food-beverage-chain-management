@@ -52,7 +52,7 @@ def test_sales_does_not_change_foundation_migrations_or_registry():
     assert 'register_operation("sales.pay_order"' in registry
 
 
-def test_sales_ddl_compiles_on_postgresql(database_url):
+def test_sales_happy_path_and_order_totals(database_url):
     import psycopg
 
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
@@ -60,7 +60,7 @@ def test_sales_ddl_compiles_on_postgresql(database_url):
         try:
             with conn.cursor() as cur:
                 # HR owns the real implementation. This transaction-local stub lets CI
-                # compile Sales DDL before the HR migration is merged.
+                # exercise Sales before the HR migration is merged.
                 cur.execute(
                     """
                     CREATE OR REPLACE FUNCTION fn_check_employee_permission(
@@ -70,6 +70,82 @@ def test_sales_ddl_compiles_on_postgresql(database_url):
                     """
                 )
                 cur.execute(objects)
+
+                # Deferred branch/employee FKs allow the circular manager relationship
+                # to be seeded within this transaction.
+                cur.execute(
+                    """
+                    INSERT INTO chi_nhanh
+                    (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+                    VALUES ('CN_SALES_TEST','Sales test','Test address','0900000000',
+                            CURRENT_DATE,'HOAT_DONG','NV_SALES_TEST');
+                    INSERT INTO nhan_vien
+                    (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+                     luong_ca_nhan,ma_cn)
+                    VALUES ('NV_SALES_TEST','Sales tester','0900000001','sales-test@example.test',
+                            CURRENT_DATE,'DANG_LAM','THU_NGAN',0,'CN_SALES_TEST');
+                    INSERT INTO san_pham
+                    (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                    VALUES ('SP_SALES_TEST','Test drink','M','DO_UONG','DANG_BAN',100);
+                    """
+                )
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_TEST','NV_SALES_TEST','MANG_DI','{}'::jsonb
+                    )
+                    """
+                )
+                order_id, _, status, _ = cur.fetchone()
+                assert status == "NHAP"
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_add_line(
+                        %s,'SP_SALES_TEST',1,NULL,NULL
+                    )
+                    """,
+                    (order_id,),
+                )
+                assert cur.fetchone()[1] == 1
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_update_order(
+                        %s,NULL,'PHAN_TRAM',10,NULL
+                    )
+                    """,
+                    (order_id,),
+                )
+                updated = cur.fetchone()
+                assert updated[-2] == 10
+                assert updated[-1] == 90
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_TEST')",
+                    (order_id,),
+                )
+                assert cur.fetchone()[1] == "DA_XAC_NHAN"
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                    (order_id,),
+                )
+                payment = cur.fetchone()
+                assert payment[1] == "DA_THANH_TOAN"
+                assert payment[3] == 90
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_change_status(%s,'DANG_CHE_BIEN','NV_SALES_TEST')",
+                    (order_id,),
+                )
+                assert cur.fetchone()[1] == "DANG_CHE_BIEN"
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_change_status(%s,'HOAN_TAT','NV_SALES_TEST')",
+                    (order_id,),
+                )
+                assert cur.fetchone()[1] == "HOAN_TAT"
         finally:
-            # Keep the shared CI database clean; PostgreSQL rolls back DDL as well.
+            # The test must not leave fixtures, functions, or tables behind.
             conn.rollback()
