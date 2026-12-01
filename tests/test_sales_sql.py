@@ -303,6 +303,7 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     '{"phone":123}',
                     '{"delivery_address":{}}',
                     '{"name":"   ","phone":"   ","delivery_address":"   "}',
+                    '{"name":"\\t","phone":"\\n","delivery_address":"\\r\\t"}',
                 ):
                     _expect_sales_error(
                         conn,
@@ -588,9 +589,18 @@ def test_sales_payment_lock_with_two_connections(database_url):
     try:
         objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
         with psycopg.connect(database_url) as setup_conn:
-            setup_conn.execute(f"SET search_path TO {schema_sql}, public")
+            setup_conn.execute(f"SET search_path TO {schema_sql}")
             setup_conn.execute("SET statement_timeout = '8s'")
             with setup_conn.cursor() as cur:
+                for migration_name in (
+                    "001_create_tables.sql",
+                    "002_base_constraints.sql",
+                    "003_review_schema_alignment.sql",
+                ):
+                    migration_sql = (ROOT / "database/migrations" / migration_name).read_text(
+                        encoding="utf-8"
+                    )
+                    cur.execute(migration_sql, prepare=False)
                 cur.execute(
                     """
                     CREATE FUNCTION fn_check_employee_permission(
@@ -668,7 +678,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
                 )
 
         first_connection = psycopg.connect(database_url)
-        first_connection.execute(f"SET search_path TO {schema_sql}, public")
+        first_connection.execute(f"SET search_path TO {schema_sql}")
         first_connection.execute("SET statement_timeout = '8s'")
         first_pid = first_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
         second_started = Event()
@@ -682,7 +692,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
 
             def attempt_second_payment():
                 with psycopg.connect(database_url) as second_connection:
-                    second_connection.execute(f"SET search_path TO {schema_sql}, public")
+                    second_connection.execute(f"SET search_path TO {schema_sql}")
                     second_connection.execute("SET statement_timeout = '8s'")
                     second_started.set()
                     try:
@@ -701,6 +711,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
             deadline = time.monotonic() + 5
             waiting_on_first = False
             with psycopg.connect(database_url) as monitor:
+                monitor.execute(f"SET search_path TO {schema_sql}")
                 while time.monotonic() < deadline:
                     blocked = monitor.execute(
                         """
@@ -738,7 +749,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
             first_connection.commit()
 
             inventory_connection = psycopg.connect(database_url)
-            inventory_connection.execute(f"SET search_path TO {schema_sql}, public")
+            inventory_connection.execute(f"SET search_path TO {schema_sql}")
             inventory_connection.execute("SET statement_timeout = '8s'")
             inventory_pid = inventory_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
             inventory_connection.execute(
@@ -749,7 +760,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
 
             def add_after_inventory_change():
                 with psycopg.connect(database_url) as sales_connection:
-                    sales_connection.execute(f"SET search_path TO {schema_sql}, public")
+                    sales_connection.execute(f"SET search_path TO {schema_sql}")
                     sales_connection.execute("SET statement_timeout = '8s'")
                     sales_started.set()
                     try:
@@ -769,6 +780,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
                 deadline = time.monotonic() + 5
                 blocked_by_inventory = False
                 with psycopg.connect(database_url) as monitor:
+                    monitor.execute(f"SET search_path TO {schema_sql}")
                     while time.monotonic() < deadline:
                         count = monitor.execute(
                             """
@@ -808,7 +820,7 @@ def test_sales_payment_lock_with_two_connections(database_url):
 
             def change_after_sales_line():
                 with psycopg.connect(database_url) as inventory_after_sales:
-                    inventory_after_sales.execute(f"SET search_path TO {schema_sql}, public")
+                    inventory_after_sales.execute(f"SET search_path TO {schema_sql}")
                     inventory_after_sales.execute("SET statement_timeout = '8s'")
                     inventory_started.set()
                     try:
@@ -862,23 +874,252 @@ def test_sales_payment_lock_with_two_connections(database_url):
             executor.shutdown(wait=True, cancel_futures=True)
 
     finally:
+        # All test objects and fixtures live in this unique schema. Never issue
+        # fixture DELETE statements against the default/public schema.
+        with psycopg.connect(database_url, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
+
+
+
+def test_sales_payment_method_contract(database_url):
+    import psycopg
+
+    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+    with psycopg.connect(database_url) as conn:
         try:
-            with psycopg.connect(database_url) as cleanup_conn:
-                cleanup_conn.execute("SET CONSTRAINTS ALL DEFERRED")
-                for fixture_order in (order_id, inventory_first_order, sales_first_order):
-                    if fixture_order is not None:
-                        cleanup_conn.execute(
-                            "DELETE FROM dong_don WHERE ma_don=%s", (fixture_order,)
-                        )
-                        cleanup_conn.execute(
-                            "DELETE FROM don_hang WHERE ma_don=%s", (fixture_order,)
-                        )
-                cleanup_conn.execute("DELETE FROM nhan_vien WHERE ma_nv=%s", (employee_id,))
-                cleanup_conn.execute("DELETE FROM chi_nhanh WHERE ma_cn=%s", (branch_id,))
-                cleanup_conn.execute(
-                    "DELETE FROM san_pham WHERE ma_sp IN (%s,%s,%s)",
-                    (product_id, inventory_first_product, sales_first_product),
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                    """
                 )
+                cur.execute(objects)
+                cur.execute(
+                    """
+                    INSERT INTO chi_nhanh
+                    (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+                    VALUES ('CN_SALES_PAY','Sales payment','Test address','0900000030',
+                            CURRENT_DATE,'HOAT_DONG','NV_SALES_PAY');
+                    INSERT INTO nhan_vien
+                    (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+                     luong_ca_nhan,ma_cn)
+                    VALUES ('NV_SALES_PAY','Sales payment tester','0900000031','sales-pay@example.test',
+                            CURRENT_DATE,'DANG_LAM','THU_NGAN',0,'CN_SALES_PAY');
+                    INSERT INTO san_pham
+                    (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                    VALUES ('SP_SALES_PAY','Payment drink','M','DO_UONG','DANG_BAN',100);
+                    """
+                )
+
+                def confirmed_order():
+                    cur.execute(
+                        """
+                        SELECT * FROM fn_sales_create_draft(
+                            'CN_SALES_PAY','NV_SALES_PAY','MANG_DI','{}'::jsonb
+                        )
+                        """
+                    )
+                    oid = cur.fetchone()[0]
+                    cur.execute(
+                        "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_PAY',1,NULL,NULL)",
+                        (oid,),
+                    )
+                    cur.execute("SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_PAY')", (oid,))
+                    return oid
+
+                cash_order = confirmed_order()
+                invalid_payments = [
+                    ("CHUYEN_KHOAN", None),
+                    ("CHUYEN_KHOAN", ""),
+                    ("CHUYEN_KHOAN", "   "),
+                    ("CHUYEN_KHOAN", "\\t"),
+                    ("CHUYEN_KHOAN", "\\n"),
+                    ("TIEN_MAT", ""),
+                    ("TIEN_MAT", "  "),
+                    ("TIEN_MAT", "x" * 101),
+                    ("CHUYEN_KHOAN", "x" * 101),
+                    ("CARD", "REF"),
+                    ("tien_mat", "REF"),
+                    ("TIEN_MAT ", "REF"),
+                    ("CHUYEN_KHOAN ", "REF"),
+                    ("X" * 31, "REF"),
+                ]
+                for method, reference in invalid_payments:
+                    _expect_sales_error(
+                        conn,
+                        "SELECT * FROM fn_sales_pay_order(%s,%s,%s)",
+                        (cash_order, method, reference),
+                        f"invalid payment accepted: {method!r}, {reference!r}",
+                    )
+                cur.execute(
+                    "SELECT trang_thai_tt,phuong_thuc_tt,ma_tham_chieu FROM don_hang WHERE ma_don=%s",
+                    (cash_order,),
+                )
+                assert cur.fetchone() == ("CHUA_THANH_TOAN", None, None)
+
+                cur.execute(
+                    "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                    (cash_order,),
+                )
+                assert cur.fetchone()[1] == "DA_THANH_TOAN"
+
+                cash_reference_order = confirmed_order()
+                cur.execute(
+                    "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT','CASH-REF')",
+                    (cash_reference_order,),
+                )
+                assert cur.fetchone()[1] == "DA_THANH_TOAN"
+
+                transfer_order = confirmed_order()
+                cur.execute(
+                    "SELECT * FROM fn_sales_pay_order(%s,'CHUYEN_KHOAN','BANK-REF')",
+                    (transfer_order,),
+                )
+                assert cur.fetchone()[1] == "DA_THANH_TOAN"
         finally:
-            with psycopg.connect(database_url, autocommit=True) as admin:
-                admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
+            conn.rollback()
+
+
+def test_sales_cancellation_policy(database_url):
+    import psycopg
+
+    objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+    with psycopg.connect(database_url) as conn:
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE OR REPLACE FUNCTION fn_check_employee_permission(
+                        employee_id text, permission text, branch_id text, occurred_at timestamptz
+                    ) RETURNS TABLE(allowed boolean, reason_code text)
+                    LANGUAGE sql AS $fn$ SELECT true, NULL::text $fn$;
+                    """
+                )
+                cur.execute(objects)
+                cur.execute(
+                    """
+                    INSERT INTO chi_nhanh
+                    (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+                    VALUES ('CN_SALES_CANCEL','Sales cancel','Test address','0900000040',
+                            CURRENT_DATE,'HOAT_DONG','NV_SALES_CANCEL');
+                    INSERT INTO nhan_vien
+                    (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+                     luong_ca_nhan,ma_cn)
+                    VALUES ('NV_SALES_CANCEL','Sales cancel tester','0900000041','sales-cancel@example.test',
+                            CURRENT_DATE,'DANG_LAM','THU_NGAN',0,'CN_SALES_CANCEL');
+                    INSERT INTO san_pham
+                    (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+                    VALUES ('SP_SALES_CANCEL','Cancel drink','M','DO_UONG','DANG_BAN',100);
+                    """
+                )
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_CANCEL','NV_SALES_CANCEL','MANG_DI','{}'::jsonb
+                    )
+                    """
+                )
+                draft_order = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_CANCEL')",
+                    (draft_order,),
+                )
+                assert cur.fetchone()[1] == "HUY"
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_CANCEL','NV_SALES_CANCEL','MANG_DI','{}'::jsonb
+                    )
+                    """
+                )
+                confirmed_order = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_CANCEL',1,NULL,NULL)",
+                    (confirmed_order,),
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_CANCEL')",
+                    (confirmed_order,),
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_CANCEL')",
+                    (confirmed_order,),
+                )
+                assert cur.fetchone()[1] == "HUY"
+
+                cur.execute(
+                    """
+                    SELECT * FROM fn_sales_create_draft(
+                        'CN_SALES_CANCEL','NV_SALES_CANCEL','MANG_DI','{}'::jsonb
+                    )
+                    """
+                )
+                paid_order = cur.fetchone()[0]
+                cur.execute(
+                    "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_CANCEL',1,NULL,NULL)",
+                    (paid_order,),
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_CANCEL')",
+                    (paid_order,),
+                )
+                cur.execute(
+                    "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+                    (paid_order,),
+                )
+                for target in ("HUY",):
+                    _expect_sales_error(
+                        conn,
+                        "SELECT * FROM fn_sales_change_status(%s,%s,'NV_SALES_CANCEL')",
+                        (paid_order, target),
+                        "paid order cancellation was accepted",
+                    )
+                cur.execute(
+                    "SELECT trang_thai_don,trang_thai_tt FROM don_hang WHERE ma_don=%s",
+                    (paid_order,),
+                )
+                assert cur.fetchone() == ("DA_XAC_NHAN", "DA_THANH_TOAN")
+
+                for source_status in ("DANG_CHE_BIEN", "HOAN_TAT", "HUY"):
+                    cur.execute(
+                        """
+                        SELECT * FROM fn_sales_create_draft(
+                            'CN_SALES_CANCEL','NV_SALES_CANCEL','MANG_DI','{}'::jsonb
+                        )
+                        """
+                    )
+                    oid = cur.fetchone()[0]
+                    cur.execute(
+                        "SELECT * FROM fn_sales_add_line(%s,'SP_SALES_CANCEL',1,NULL,NULL)",
+                        (oid,),
+                    )
+                    cur.execute("SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_CANCEL')", (oid,))
+                    cur.execute("SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)", (oid,))
+                    if source_status in ("DANG_CHE_BIEN", "HOAN_TAT"):
+                        cur.execute(
+                            "SELECT * FROM fn_sales_change_status(%s,'DANG_CHE_BIEN','NV_SALES_CANCEL')",
+                            (oid,),
+                        )
+                    if source_status == "HOAN_TAT":
+                        cur.execute(
+                            "SELECT * FROM fn_sales_change_status(%s,'HOAN_TAT','NV_SALES_CANCEL')",
+                            (oid,),
+                        )
+                    if source_status == "HUY":
+                        cur.execute(
+                            "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_CANCEL')",
+                            (oid,),
+                        )
+                    _expect_sales_error(
+                        conn,
+                        "SELECT * FROM fn_sales_change_status(%s,'HUY','NV_SALES_CANCEL')",
+                        (oid,),
+                        f"cancellation from {source_status} was accepted",
+                    )
+        finally:
+            conn.rollback()
