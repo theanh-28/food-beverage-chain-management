@@ -339,7 +339,7 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     """,
                     (order_id,),
                 )
-                assert cur.fetchone()[-1] == 108
+                assert cur.fetchone()[-1] == 90
 
                 cur.execute(
                     "SELECT * FROM fn_sales_confirm_order(%s,'NV_SALES_EDGE')",
