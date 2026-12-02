@@ -1,4 +1,2 @@
--- PENDING - hr.save_branch - Phụ trách: Lê Ngọc Hiển.
--- Input: branch:json theo SQL_CONTRACTS; bảng chi_nhanh, nhan_vien.
--- R1,B02; transaction có. FK vòng deferred cần tạo branch-manager cùng transaction.
--- Manager mới phải đúng branch, DANG_LAM, chưa phụ trách branch khác; phải có thay thế trước khi bỏ manager cũ.
+-- hr.save_branch (R1, B02): tạo/sửa chi nhánh và người phụ trách trong một giao dịch.
+SELECT * FROM fn_hr_save_branch(%(branch)s::jsonb);
