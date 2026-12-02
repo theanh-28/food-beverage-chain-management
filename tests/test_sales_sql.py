@@ -70,8 +70,6 @@ def test_sales_add_line_locks_product_rows_against_inventory_updates():
 
 
 def test_sales_list_orders_accepts_null_filters(database_url):
-    import psycopg
-
     statement = (SALES / "queries/list_orders.sql").read_text(encoding="utf-8")
     params = {
         "branch_id": None,
@@ -270,8 +268,6 @@ def _expect_sales_error(conn, statement, params, message):
 
 
 def test_sales_validation_rules_and_price_snapshot(database_url):
-    import psycopg
-
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
     with _sales_isolated_connection(database_url) as conn:
         try:
@@ -989,8 +985,6 @@ def test_sales_payment_lock_with_two_connections(database_url):
 
 
 def test_sales_payment_method_contract(database_url):
-    import psycopg
-
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
     with _sales_isolated_connection(database_url) as conn:
         try:
@@ -1092,8 +1086,6 @@ def test_sales_payment_method_contract(database_url):
 
 
 def test_sales_cancellation_policy(database_url):
-    import psycopg
-
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
     with _sales_isolated_connection(database_url) as conn:
         try:
