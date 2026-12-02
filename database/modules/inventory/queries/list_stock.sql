@@ -1,4 +1,6 @@
--- PENDING - inventory.list_stock - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: branch_id:string?; nhập từ chi_tiet_nhap, tiêu hao đơn hoàn tất/công thức.
--- Output received, consumed, remaining, threshold, below_threshold; R15,B07,B13; không ghi.
--- Dependency Sales; test topping và không lưu lượng tồn.
+-- inventory.list_stock (R15,B07,B13).
+-- Đầu vào: branch_id?. Kết quả: branch_id, ingredient_id, unit, quantity_received, quantity_consumed, quantity_remaining, minimum_threshold, below_threshold.
+-- Dùng chung lượng tiêu hao của các dòng bán đã hoàn tất từ Sales.
+SELECT * FROM vw_inventory_stock
+WHERE %(branch_id)s::text IS NULL OR branch_id = %(branch_id)s
+ORDER BY branch_id, ingredient_id;

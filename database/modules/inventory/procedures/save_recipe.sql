@@ -1,4 +1,3 @@
--- PENDING - inventory.save_recipe - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: product_id:string, lines:array ingredient_id/quantity; bảng cong_thuc.
--- R12,B05,B07,B13; transaction có; output line_count. Cần leader chốt replace hay diff.
--- Test rỗng, định lượng âm, nguyên liệu trùng và công thức đã dùng.
+-- inventory.save_recipe (R12,B05,B07,B13).
+-- Đầu vào: product_id, lines:lines. Kết quả: product_id, line_count, updated:boolean.
+SELECT * FROM fn_inventory_save_recipe(%(product_id)s, %(lines)s::jsonb);

@@ -116,3 +116,21 @@ Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. 
 1. Cột `path` của `hr.management_tree` dùng `text`, `text[]` hay JSON; các cột `employee_id`, `manager_id`, `depth` đã chốt.
 2. Quy tắc thay thế/cập nhật chênh lệch công thức trong `inventory.save_recipe`; contract hiện yêu cầu kết quả cuối cùng có ít nhất một dòng.
 3. Cấu trúc `reference` theo từng phương thức thanh toán, vì PDF chỉ cho phép NULL với tiền mặt mà không định nghĩa miền phương thức.
+
+### Đề xuất Inventory trong issue #2
+
+Chi tiết giao dịch, ngưỡng, thời điểm phân kỳ và cách kiểm thử ở [tài liệu module Inventory](../database/modules/inventory/README.md). Nhánh này đề xuất thay toàn bộ công thức trong một transaction trước lần bán đầu tiên và trả tồn cuối kỳ gồm cả số dư đầu kỳ. Migration vẫn chờ trưởng nhóm cấp số và duyệt trước khi bật Registry.
+
+Trưởng nhóm đã duyệt mã quyền chung `SELL` cho bán hàng và `NHAP_HANG` cho nhập hàng. Hai mã phân biệt chữ hoa, chữ thường và không có khoảng trắng ở hai đầu. [Quyết định tại PR #6](https://github.com/theanh-28/food-beverage-chain-management/pull/6#discussion_r4742654505)
+
+### Quy tắc nhập hàng và cảnh báo tồn
+
+Trưởng nhóm duyệt ngày 01/12/2026 trong PR #8.
+
+- D2-01a/b: phiếu nhập mới yêu cầu nhà cung cấp `HOP_TAC` và mọi nguyên liệu `DANG_DUNG`. Từ chối toàn bộ phiếu nếu một điều kiện sai. Trạng thái mới chỉ áp dụng cho giao dịch mới, lịch sử phiếu và công thức vẫn tra cứu được.
+- D2-02: Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về mà chưa có dòng `TON`. Cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng. Tồn bằng ngưỡng không cảnh báo. Đây là quy tắc hiển thị, không tạo dòng ngưỡng và không chặn bán.
+
+### Hai quy tắc Inventory chờ trưởng nhóm chốt trước nghiệm thu
+
+- Công thức: đề xuất giữ cách thay toàn bộ danh sách nguyên liệu trong một giao dịch khi sản phẩm chưa có dòng bán. Khi một dòng lỗi, công thức cũ được giữ nguyên. Sau dòng bán đầu tiên, dùng mã sản phẩm mới để khai báo công thức khác.
+- Phân kỳ tiêu hao: đề xuất MVP tính các đơn hiện ở trạng thái `HOAN_TAT`, nhóm theo ngày tạo đơn tại Việt Nam. Ví dụ đơn tạo ngày 01/12 và hoàn tất ngày 02/12: khi chạy lại báo cáo ngày 01/12, lượng tiêu hao của đơn mới xuất hiện. Số liệu kỳ cũ được tính lại theo trạng thái hiện tại. Nếu chọn ngày hoàn tất thực tế, cần thiết kế cách lưu thời điểm hoàn tất và trình migration riêng.

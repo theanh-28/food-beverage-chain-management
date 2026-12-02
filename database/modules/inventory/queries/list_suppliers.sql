@@ -1,3 +1,5 @@
--- PENDING - inventory.list_suppliers - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: status:string?; bảng nha_cung_cap. Output thông tin NCC theo contract; R13.
--- Không ghi/transaction; test filter NULL và status.
+-- inventory.list_suppliers (R13).
+-- Đầu vào: status?. Kết quả: supplier_id, name, phone, email, address, status.
+SELECT * FROM vw_inventory_supplier
+WHERE %(status)s::text IS NULL OR status = %(status)s
+ORDER BY supplier_id;
