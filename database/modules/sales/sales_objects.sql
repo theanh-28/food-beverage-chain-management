@@ -7,9 +7,9 @@ CREATE SEQUENCE IF NOT EXISTS seq_sales_order_id;
 -- Input: mã đơn. Output: tiền hàng, giảm thực tế, phải trả và hai trạng thái; không ghi dữ liệu.
 CREATE OR REPLACE FUNCTION fn_calculate_order_totals(p_order_id text)
 RETURNS TABLE (
-    merchandise_amount numeric(14,2),
-    actual_discount numeric(14,2),
-    amount_due numeric(14,2),
+    merchandise_amount numeric,
+    actual_discount numeric,
+    amount_due numeric,
     payment_status text,
     order_status text
 )
@@ -19,7 +19,7 @@ LANGUAGE sql STABLE AS $$
         FROM don_hang d WHERE d.ma_don = p_order_id
     ),
     subtotal AS (
-        SELECT COALESCE(sum(x.so_luong * x.don_gia_chot), 0)::numeric(14,2) AS amount
+        SELECT COALESCE(sum(x.so_luong::numeric * x.don_gia_chot), 0) AS amount
         FROM dong_don x WHERE x.ma_don = p_order_id
     ),
     calculated AS (
@@ -32,8 +32,8 @@ LANGUAGE sql STABLE AS $$
                o.trang_thai_tt, o.trang_thai_don
         FROM order_data o CROSS JOIN subtotal s
     )
-    SELECT amount, discount::numeric(14,2),
-           greatest(amount - discount, 0)::numeric(14,2),
+    SELECT amount, discount,
+           greatest(amount - discount, 0),
            trang_thai_tt, trang_thai_don
     FROM calculated;
 $$;
@@ -251,6 +251,9 @@ BEGIN
         RAISE EXCEPTION 'Loại giảm giá không hợp lệ';
     END IF;
     IF p_discount_value IS NOT NULL AND p_discount_value < 0 THEN RAISE EXCEPTION 'Giá trị giảm âm'; END IF;
+    IF p_discount_value > 999999999999.99 THEN
+        RAISE EXCEPTION 'Giá trị giảm vượt giới hạn numeric(14,2)';
+    END IF;
     IF c IS NOT NULL THEN
         PERFORM fn_sales_validate_customer(c);
     END IF;
@@ -285,10 +288,11 @@ $$;
 CREATE OR REPLACE FUNCTION fn_sales_confirm_order(p_order_id text,p_employee_id text)
 RETURNS TABLE(order_id text,order_status text,confirmed_at timestamptz,merchandise_amount numeric,actual_discount numeric,amount_due numeric)
 LANGUAGE plpgsql AS $$
-DECLARE d don_hang%ROWTYPE; v_now timestamptz:=clock_timestamp(); totals record;
+DECLARE d don_hang%ROWTYPE; v_now timestamptz; totals record;
 BEGIN
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    v_now := clock_timestamp();
     PERFORM fn_sales_require_permission(p_employee_id,'SELL',d.ma_cn,v_now);
     IF d.trang_thai_don <> 'NHAP' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
         RAISE EXCEPTION 'Chỉ xác nhận đơn NHAP chưa thanh toán';
@@ -310,10 +314,11 @@ $$;
 CREATE OR REPLACE FUNCTION fn_sales_pay_order(p_order_id text,p_payment_method text,p_reference text)
 RETURNS TABLE(order_id text,payment_status text,paid_at timestamptz,amount_due numeric)
 LANGUAGE plpgsql AS $$
-DECLARE d don_hang%ROWTYPE; v_now timestamptz:=clock_timestamp(); totals record;
+DECLARE d don_hang%ROWTYPE; v_now timestamptz; totals record;
 BEGIN
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    v_now := clock_timestamp();
     IF d.trang_thai_don <> 'DA_XAC_NHAN' OR d.trang_thai_tt <> 'CHUA_THANH_TOAN' THEN
         RAISE EXCEPTION 'Đơn phải ở DA_XAC_NHAN và chưa thanh toán';
     END IF;
@@ -341,10 +346,11 @@ $$;
 CREATE OR REPLACE FUNCTION fn_sales_change_status(p_order_id text,p_status text,p_employee_id text)
 RETURNS TABLE(order_id text,order_status text,payment_status text)
 LANGUAGE plpgsql AS $$
-DECLARE d don_hang%ROWTYPE; v_now timestamptz:=clock_timestamp();
+DECLARE d don_hang%ROWTYPE; v_now timestamptz;
 BEGIN
     SELECT * INTO d FROM don_hang WHERE ma_don=p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Không tìm thấy đơn hàng'; END IF;
+    v_now := clock_timestamp();
     PERFORM fn_sales_require_permission(p_employee_id,'SELL',d.ma_cn,v_now);
     IF p_status NOT IN ('DANG_CHE_BIEN','HOAN_TAT','HUY') THEN
         RAISE EXCEPTION 'Trạng thái đích không hợp lệ';
