@@ -11,7 +11,7 @@ SELECT allowed, reason_code
 FROM fn_check_employee_permission('NV01', 'SELL', 'CN01', '2026-03-02 08:30+07');
 ```
 
-`SELL` là mã quyền bán hàng dùng cho cả lúc cấp quyền ở HR và lúc kiểm tra ở Sales. Mã quyền phân biệt hoa thường và không có khoảng trắng đầu/cuối. PR Inventory #8 đang truyền mã nhập hàng `NHAP_HANG`. Bài kiểm thử HR cấp mã này rồi gọi trực tiếp hàm kiểm quyền, gồm đúng chi nhánh trong ca, sai chi nhánh và đúng giờ kết ca. Quy ước mã nhập hàng chờ trưởng nhóm duyệt.
+Trưởng nhóm đã duyệt `SELL` cho bán hàng và `NHAP_HANG` cho nhập hàng. HR cấp đúng mã để Sales và Inventory kiểm tra. Mã phân biệt hoa thường và không có khoảng trắng ở hai đầu. [Quyết định tại PR #6](https://github.com/theanh-28/food-beverage-chain-management/pull/6#discussion_r4742654505)
 
 Kết quả là một dòng. Khi được phép, `reason_code` là NULL. Khi từ chối, thứ tự xét là nhân viên tồn tại → đang làm → chi nhánh tồn tại → đang hoạt động → có quyền → có ca bao phủ tại chi nhánh. Ngày và giờ tính theo Việt Nam. Ca có hiệu lực từ giờ bắt đầu đến ngay trước giờ kết thúc.
 
@@ -24,6 +24,6 @@ Kết quả là một dòng. Khi được phép, `reason_code` là NULL. Khi t�
 
 ## Báo cáo và kiểm thử
 
-Doanh thu và số đơn trên dashboard tính theo đơn đã thanh toán, lọc theo ngày thanh toán ở Việt Nam, gồm cả hai đầu khoảng ngày. Tiền phải trả lấy từ `fn_calculate_order_totals` của Sales. Sản phẩm bán chạy xếp theo tổng số lượng, giá trị hàng dùng đơn giá chốt trước giảm. Dashboard lấy mã sản phẩm nhỏ nhất khi đồng hạng. Nhập, tiêu hao và tồn lấy từ `fn_calculate_inventory` của Inventory. Cảnh báo so sánh tồn với ngưỡng của từng cặp chi nhánh – nguyên liệu.
+Doanh thu và số đơn trên dashboard tính theo đơn đã thanh toán, lọc theo ngày thanh toán ở Việt Nam, gồm cả hai đầu khoảng ngày. Tiền phải trả lấy từ `fn_calculate_order_totals` của Sales. Sản phẩm bán chạy xếp theo tổng số lượng, giá trị hàng dùng đơn giá chốt trước giảm. Dashboard lấy mã sản phẩm nhỏ nhất khi đồng hạng. Nhập, tiêu hao và tồn lấy từ `fn_calculate_inventory` của Inventory. Theo D2-02, dashboard chỉ đếm các cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về có tồn cuối kỳ nhỏ hơn ngưỡng. Cặp chưa có dòng `TON` dùng ngưỡng 0. Tồn bằng ngưỡng không cảnh báo. Khi đối chiếu với `inventory.low_stock`, dùng cùng chi nhánh và cùng mốc tồn cuối kỳ. [Quyết định tại PR #8](https://github.com/theanh-28/food-beverage-chain-management/pull/8#discussion_r4757234049)
 
 Chạy `uv run pytest -q tests/test_hr_analytics.py` với `DATABASE_URL` trỏ tới PostgreSQL thử nghiệm. Test tạo schema riêng, cài foundation và DDL đề xuất, đọc SQL theo đường dẫn Registry và xóa schema sau khi chạy. Một test bật Registry tạm thời để kiểm tra commit và rollback qua API/Executor. `tests/report_fixture.sql` trong thư mục module chỉ mô phỏng đầu ra Sales/Inventory cho kiểm thử. Khi hai hàm chính thức đã tích hợp, leader chạy lại kiểm thử liên module trước khi mở các báo cáo phụ thuộc.

@@ -16,7 +16,10 @@ LANGUAGE sql AS $$
     FROM (VALUES ('CN1','NL1',date '2026-03-01',2::numeric,2::numeric,'g'),
                  ('CN1','NL1',date '2026-03-02',10,7,'g'),
                  ('CN1','NL1',date '2026-03-03',4,1,'g'),
-                 ('CN2','NL1',date '2026-03-02',5,1,'g')) AS i(b,n,day,r,c,u)
+                 ('CN2','NL1',date '2026-03-02',5,1,'g'),
+                 ('CN3','NL1',date '2026-03-02',0,3,'g')) AS i(b,n,day,r,c,u)
+    -- CN3 chỉ xuất hiện khi test ngưỡng tồn khởi tạo chi nhánh đó.
+    JOIN chi_nhanh cn ON cn.ma_cn = i.b
     WHERE ($1 IS NULL OR b = $1) AND ($3 IS NULL OR day <= $3)
     GROUP BY b, n, u
 $$;

@@ -94,10 +94,12 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 - Các object ghi dùng tên trường như output của operation. Khi sửa, trường không gửi giữ dữ liệu cũ. `hr.save_branch` nhận đầy đủ hồ sơ nhân viên mới lúc tạo và chỉ nhận `manager: {"employee_id":"..."}` lúc thay người phụ trách. Khi tạo phân công, bỏ `assignment_no` để SQL cấp số tiếp theo của nhân viên. Khi sửa, gửi cả `employee_id` và `assignment_no`.
 - `hr.management_tree` đề xuất `path` là mảng mã nhân viên (`text[]`), bắt đầu từ gốc đang xem với `depth=0`. Khi bỏ `employee_id`, trả cây của tất cả nhân viên gốc.
 - Hàm kiểm quyền nhận thời điểm dạng `timestamptz`, đổi sang giờ Việt Nam và xét ca theo khoảng đóng ở đầu, mở ở cuối. `reason_code` là NULL khi `allowed=true`.
-- Doanh thu và sản phẩm bán chạy lấy đơn đã thanh toán theo ngày thanh toán tại Việt Nam. Khoảng ngày gồm cả hai đầu. `analytics.inventory_flow` cộng dữ liệu do Inventory trả theo nguyên liệu khi không lọc chi nhánh. Dashboard đếm các cặp chi nhánh – nguyên liệu dưới ngưỡng.
-- HR cấp và Sales kiểm tra quyền bán hàng bằng mã `SELL`. So khớp phân biệt hoa thường, đầu vào cấp quyền không có khoảng trắng ở hai đầu. PR Inventory #8 đang dùng mã nhập hàng `NHAP_HANG`, đã kiểm thử với hàm HR và đang chờ trưởng nhóm duyệt làm mã dùng chung.
+- Doanh thu và sản phẩm bán chạy lấy đơn đã thanh toán theo ngày thanh toán tại Việt Nam. Khoảng ngày gồm cả hai đầu. `analytics.inventory_flow` cộng dữ liệu do Inventory trả theo nguyên liệu khi không lọc chi nhánh.
 
 ## Quy ước database object và quyết định đã chốt
+
+- HR, Sales và Inventory dùng mã quyền đã duyệt `SELL` cho bán hàng và `NHAP_HANG` cho nhập hàng. Mã phân biệt hoa thường và không có khoảng trắng ở hai đầu. [Quyết định tại PR #6](https://github.com/theanh-28/food-beverage-chain-management/pull/6#discussion_r4742654505)
+- D2-02: Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về mà chưa có dòng `TON`. Chỉ cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng. [Quyết định tại PR #8](https://github.com/theanh-28/food-beverage-chain-management/pull/8#discussion_r4757234049)
 
 ### Object database dùng chung
 

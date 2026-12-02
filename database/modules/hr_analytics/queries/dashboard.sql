@@ -9,11 +9,11 @@ WITH payments AS (
       AND (%(date_from)s::date IS NULL OR o.paid_on >= %(date_from)s)
       AND (%(date_to)s::date IS NULL OR o.paid_on <= %(date_to)s)
 ), low_stock AS (
-    -- Đếm từng cặp chi nhánh và nguyên liệu có tồn dưới ngưỡng.
+    -- Đếm các cặp từ Inventory. Cặp chưa có TON dùng ngưỡng 0 theo D2-02.
     SELECT count(*) AS low_stock_count
     FROM fn_calculate_inventory(%(branch_id)s::text, %(date_from)s::date, %(date_to)s::date) i
-    JOIN ton ON ton.ma_cn = i.branch_id AND ton.ma_nl = i.ingredient_id
-    WHERE i.remaining < ton.nguong_toi_thieu
+    LEFT JOIN ton ON ton.ma_cn = i.branch_id AND ton.ma_nl = i.ingredient_id
+    WHERE i.remaining < COALESCE(ton.nguong_toi_thieu, 0)
 ), top_product AS (
     SELECT product_id, product_name FROM fn_hr_top_products(%(branch_id)s, %(date_from)s, %(date_to)s)
     -- Khi đồng hạng, chọn mã sản phẩm nhỏ nhất.

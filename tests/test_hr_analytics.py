@@ -311,3 +311,27 @@ def test_analytics_optional_dates(db, date_from, date_to, amounts, orders, low):
     # CN2 có một đơn đã thanh toán đang chế biến, vẫn đưa vào doanh thu.
     total = run(db, "analytics.dashboard")[0]
     assert (total["order_count"], total["revenue"]) == (3, 225)
+
+
+@pytest.mark.parametrize(("branch_id", "threshold", "remaining", "expected_count"), [
+    ("CN3", None, -3, 1),
+    ("CN3", 0, -3, 1),
+    ("CN2", 4, 4, 0),
+    ("CN2", None, 4, 0),
+    ("CN2", 5, 4, 1),
+])
+def test_dashboard_low_stock_threshold(db, branch_id, threshold, remaining, expected_count):
+    branch(db)
+    branch(db, "CN2", "NV2")
+    branch(db, "CN3", "NV3")
+    db.execute((MODULE / "tests/report_fixture.sql").read_text())
+    if threshold is not None:
+        db.execute("INSERT INTO ton VALUES (%s, 'NL1', %s)", (branch_id, threshold))
+
+    filters = dict(branch_id=branch_id, date_to="2026-03-02")
+    flow = run(db, "analytics.inventory_flow", **filters)
+    assert [row["remaining"] for row in flow] == [remaining]
+    assert run(db, "analytics.dashboard", **filters)[0]["low_stock_count"] == expected_count
+
+    stored = db.execute("SELECT nguong_toi_thieu FROM ton WHERE ma_cn = %s", (branch_id,)).fetchall()
+    assert [row["nguong_toi_thieu"] for row in stored] == ([] if threshold is None else [threshold])
