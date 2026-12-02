@@ -1232,3 +1232,147 @@ def test_sales_cancellation_policy(database_url):
                     )
         finally:
             conn.rollback()
+
+
+
+def test_sales_transition_timestamps_are_taken_after_row_lock(database_url):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import time
+
+    import psycopg
+
+    branch_id = "CN_SALES_TIME"
+    employee_id = "NV_SALES_TIME"
+    product_id = "SP_SALES_TIME"
+
+    with _sales_isolated_connection(database_url) as setup:
+        schema = setup.execute("SELECT current_schema()").fetchone()[0]
+        schema_options = f"-c search_path={schema}"
+        objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
+        setup.execute(
+            """
+            CREATE TABLE sales_hr_permission_audit (
+                employee_id text NOT NULL,
+                occurred_at timestamptz NOT NULL
+            );
+            CREATE FUNCTION fn_check_employee_permission(
+                employee_id text, permission text, branch_id text, occurred_at timestamptz
+            ) RETURNS TABLE(allowed boolean, reason_code text)
+            LANGUAGE plpgsql AS $permission_audit$
+            BEGIN
+                INSERT INTO sales_hr_permission_audit VALUES (employee_id, occurred_at);
+                RETURN QUERY SELECT true, NULL::text;
+            END;
+            $permission_audit$;
+            """,
+            prepare=False,
+        )
+        setup.execute(objects, prepare=False)
+        setup.execute(
+            """
+            INSERT INTO chi_nhanh
+            (ma_cn,ten_cn,dia_chi_cn,sdt_cn,ngay_khai_truong,trang_thai_cn,ma_nv_phu_trach)
+            VALUES (%s,'Sales timestamp','Test address','0900000060',
+                    CURRENT_DATE,'HOAT_DONG',%s)
+            """,
+            (branch_id, employee_id),
+        )
+        setup.execute(
+            """
+            INSERT INTO nhan_vien
+            (ma_nv,ho_ten,sdt_nv,email_nv,ngay_vao_lam,trang_thai_nv,chuc_vu,
+             luong_ca_nhan,ma_cn)
+            VALUES (%s,'Sales timestamp tester','0900000061','sales-time@example.test',
+                    CURRENT_DATE,'DANG_LAM','THU_NGAN',0,%s)
+            """,
+            (employee_id, branch_id),
+        )
+        setup.execute(
+            """
+            INSERT INTO san_pham
+            (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
+            VALUES (%s,'Timestamp drink','M','DO_UONG','DANG_BAN',100)
+            """,
+            (product_id,),
+        )
+        order_id = setup.execute(
+            "SELECT order_id FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
+            (branch_id, employee_id),
+        ).fetchone()[0]
+        setup.execute(
+            "SELECT * FROM fn_sales_add_line(%s,%s,1,NULL,NULL)",
+            (order_id, product_id),
+        )
+        setup.commit()
+
+        def execute_after_lock(statement, params):
+            blocker = psycopg.connect(database_url, options=schema_options)
+            blocker.execute("SET statement_timeout = '8s'")
+            blocker.execute("SELECT ma_don FROM don_hang WHERE ma_don=%s FOR UPDATE", (order_id,))
+            blocker_pid = blocker.execute("SELECT pg_backend_pid()").fetchone()[0]
+            started = Event()
+            executor = ThreadPoolExecutor(max_workers=1)
+
+            def worker():
+                with psycopg.connect(database_url, options=schema_options) as connection:
+                    connection.execute("SET statement_timeout = '8s'")
+                    started.set()
+                    row = connection.execute(statement, params).fetchone()
+                    connection.commit()
+                    return row
+
+            future = executor.submit(worker)
+            try:
+                assert started.wait(timeout=3), "transition worker did not start"
+                deadline = time.monotonic() + 5
+                blocked = False
+                with psycopg.connect(database_url, options=schema_options) as monitor:
+                    while time.monotonic() < deadline:
+                        count = monitor.execute(
+                            """
+                            SELECT count(*) FROM pg_stat_activity
+                            WHERE pid <> pg_backend_pid()
+                              AND wait_event_type='Lock'
+                              AND %s = ANY(pg_blocking_pids(pid))
+                            """,
+                            (blocker_pid,),
+                        ).fetchone()[0]
+                        if count:
+                            blocked = True
+                            break
+                        time.sleep(0.05)
+                assert blocked, "transition did not wait for the held order row lock"
+                released_at = blocker.execute("SELECT clock_timestamp()").fetchone()[0]
+                blocker.commit()
+                return future.result(timeout=8), released_at
+            finally:
+                blocker.rollback()
+                blocker.close()
+                executor.shutdown(wait=True, cancel_futures=True)
+
+        confirmed, confirm_released_at = execute_after_lock(
+            "SELECT * FROM fn_sales_confirm_order(%s,%s)",
+            (order_id, employee_id),
+        )
+        assert confirmed[2] >= confirm_released_at
+        confirm_permission_at = setup.execute(
+            "SELECT occurred_at FROM sales_hr_permission_audit ORDER BY occurred_at LIMIT 1"
+        ).fetchone()[0]
+        assert confirm_permission_at >= confirm_released_at
+
+        paid, pay_released_at = execute_after_lock(
+            "SELECT * FROM fn_sales_pay_order(%s,'TIEN_MAT',NULL)",
+            (order_id,),
+        )
+        assert paid[2] >= pay_released_at
+
+        changed, status_released_at = execute_after_lock(
+            "SELECT * FROM fn_sales_change_status(%s,'DANG_CHE_BIEN',%s)",
+            (order_id, employee_id),
+        )
+        assert changed[1] == "DANG_CHE_BIEN"
+        status_permission_at = setup.execute(
+            "SELECT occurred_at FROM sales_hr_permission_audit ORDER BY occurred_at DESC LIMIT 1"
+        ).fetchone()[0]
+        assert status_permission_at >= status_released_at
