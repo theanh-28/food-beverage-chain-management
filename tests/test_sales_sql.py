@@ -1349,7 +1349,7 @@ def test_sales_transition_timestamps_are_taken_after_row_lock(database_url):
         )
         assert confirmed[2] >= confirm_released_at
         confirm_permission_at = setup.execute(
-            "SELECT occurred_at FROM sales_hr_permission_audit ORDER BY occurred_at LIMIT 1"
+            "SELECT occurred_at FROM sales_hr_permission_audit ORDER BY occurred_at DESC LIMIT 1"
         ).fetchone()[0]
         assert confirm_permission_at >= confirm_released_at
 
