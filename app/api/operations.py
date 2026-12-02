@@ -52,6 +52,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         expected = {"string": str, "integer": int, "decimal": (int, float, str), "boolean": bool, "date": str, "time": str, "timestamp": str, "json": dict, "lines": list}[spec.type]
         if not isinstance(value, expected) or (spec.type == "integer" and isinstance(value, bool)):
             raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Tham số {spec.name} không đúng kiểu {spec.type}.", "fields": [spec.name]})
+        if spec.type == "integer" and not -(2**31) <= value <= 2**31 - 1:
+            raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Tham số {spec.name} vượt miền integer 32-bit.", "fields": [spec.name]})
         try:
             if spec.type == "decimal":
                 adapted[spec.name] = Decimal(str(value))
