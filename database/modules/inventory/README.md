@@ -1,6 +1,6 @@
 # Quản lý kho – issue #2
 
-Nhánh `feat/sql-inventory` triển khai 14 operation trong Registry. Đề xuất DDL nằm ở `inventory_objects.sql`. Leader cấp số migration và duyệt trước khi bật các operation. Chạy `uv run pytest -q tests/test_inventory.py` với PostgreSQL theo hướng dẫn của kho. Test bật các operation trong Registry tạm thời và kiểm tra qua API thật.
+Module có 14 operation trong Registry. Logic đã review trong `inventory_objects.sql` được cài chính thức bởi migration `004_install_business_objects.sql`; Registry vẫn chờ M3 nghiệm thu trước khi bật operation. Chạy `uv run pytest -q tests/test_inventory.py` với PostgreSQL theo hướng dẫn của kho; test bật operation tạm thời và kiểm tra qua API thật.
 
 ## Danh mục, công thức và phiếu nhập
 

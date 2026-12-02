@@ -125,7 +125,9 @@ Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nh
 
 ### Quy ước migration
 
-Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. Thành viên gửi DDL đề xuất trong PR; leader đặt tên `NNN_mo_ta.sql`, review dependency/checksum rồi merge. Không sửa migration đã áp dụng.
+Migration `004_install_business_objects.sql` cài HR & Analytics → Inventory → Sales trong một transaction do runner quản lý. Preflight từ chối object trùng tên trong schema đích và mọi dòng bán lịch sử thiếu công thức. Sau cài đặt, migration khởi tạo `seq_sales_order_id` và `seq_inventory_receipt` từ hậu tố hợp lệ lớn nhất cộng một bằng `ALTER SEQUENCE ... RESTART WITH`, rồi smoke-test toàn bộ object và ba hàm dùng chung mà không ghi dữ liệu. Không sửa migration đã áp dụng.
+
+Triển khai database thật yêu cầu backup đã kiểm tra và cửa sổ bảo trì không có tiến trình nghiệp vụ ghi dữ liệu. Preflight bị chặn phải được xử lý ngoài migration theo quyết định riêng; không DROP object, sửa dữ liệu lịch sử hoặc bỏ qua kiểm tra để ép migration chạy.
 
 ### Quyết định Sales đã được leader phê duyệt
 

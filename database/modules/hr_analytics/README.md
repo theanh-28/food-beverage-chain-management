@@ -1,6 +1,6 @@
 # SQL nhân sự và thống kê – issue #4
 
-Các file trong `queries/` và `procedures/` nhận tham số Psycopg đúng theo 14 operation đã đăng ký. `hr_objects.sql` là DDL đề xuất. Leader cấp số cho migration, đưa file vào `database/migrations/` và duyệt trước khi bật operation trong Registry.
+Các file trong `queries/` và `procedures/` nhận tham số Psycopg đúng theo 14 operation đã đăng ký. Logic đã review trong `hr_objects.sql` được cài chính thức bởi migration `004_install_business_objects.sql`; Registry vẫn chờ M3 nghiệm thu trước khi bật operation.
 
 ## Kiểm tra quyền bán hàng hoặc nhập hàng
 
@@ -26,4 +26,4 @@ Kết quả là một dòng. Khi được phép, `reason_code` là NULL. Khi t�
 
 Doanh thu và số đơn trên dashboard tính theo đơn đã thanh toán, lọc theo ngày thanh toán ở Việt Nam, gồm cả hai đầu khoảng ngày. Tiền phải trả lấy từ `fn_calculate_order_totals` của Sales. Sản phẩm bán chạy xếp theo tổng số lượng, giá trị hàng dùng đơn giá chốt trước giảm. Dashboard lấy mã sản phẩm nhỏ nhất khi đồng hạng. Nhập, tiêu hao và tồn lấy từ `fn_calculate_inventory` của Inventory. Theo D2-02, dashboard chỉ đếm các cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về có tồn cuối kỳ nhỏ hơn ngưỡng. Cặp chưa có dòng `TON` dùng ngưỡng 0. Tồn bằng ngưỡng không cảnh báo. Khi đối chiếu với `inventory.low_stock`, dùng cùng chi nhánh và cùng mốc tồn cuối kỳ. [Quyết định tại PR #8](https://github.com/theanh-28/food-beverage-chain-management/pull/8#discussion_r4757234049)
 
-Chạy `uv run pytest -q tests/test_hr_analytics.py` với `DATABASE_URL` trỏ tới PostgreSQL thử nghiệm. Test tạo schema riêng, cài foundation và DDL đề xuất, đọc SQL theo đường dẫn Registry và xóa schema sau khi chạy. Một test bật Registry tạm thời để kiểm tra commit và rollback qua API/Executor. `tests/report_fixture.sql` trong thư mục module chỉ mô phỏng đầu ra Sales/Inventory cho kiểm thử. Khi hai hàm chính thức đã tích hợp, leader chạy lại kiểm thử liên module trước khi mở các báo cáo phụ thuộc.
+Chạy `uv run pytest -q tests/test_hr_analytics.py` với `DATABASE_URL` trỏ tới PostgreSQL thử nghiệm. Test module vẫn tạo schema riêng và cài DDL nguồn để cô lập hành vi; `tests/test_business_migration.py` kiểm tra parity với migration 004 và cài cả ba module không stub. Registry chỉ được bật tạm trong test API, chưa đổi runtime.
