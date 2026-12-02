@@ -1,6 +1,6 @@
 # Bàn giao nền tảng MVP
 
-Trạng thái bàn giao: **M2_BUSINESS_MIGRATION_VERIFIED** và **SQL_PENDING**. Không phải `PROJECT_COMPLETED`.
+Trạng thái bàn giao: **M3A_API_ACCEPTANCE_BLOCKED** và **SQL_PENDING**. Không phải `PROJECT_COMPLETED`.
 
 ## Điều tra checksum 003
 
@@ -26,7 +26,11 @@ Runner bao migration trong transaction. Lỗi preflight, DDL, sequence hoặc sm
 
 ## Công việc tiếp theo
 
-Checkpoint tiếp theo là M3 nghiệm thu 38 operation và quyết định bật Registry. Không tự chuyển operation sang `IMPLEMENTED` chỉ vì migration 004 đã cài thành công.
+Checkpoint tiếp theo là quyết định các blocker M3A và M3B kích hoạt Registry. Không tự chuyển operation sang `IMPLEMENTED` chỉ vì migration 004 hoặc 38-operation acceptance đã thành công.
+
+## Kết quả M3A
+
+Toàn bộ 38 operation đã được gọi và assert qua FastAPI/Registry/SqlExecutor/PostgreSQL với migration 001–004 và dependency thật. Registry runtime chưa bật. Trước M3B cần leader quyết định ba finding: representation numeric lớn trong JSON/JavaScript, readiness nghiệp vụ 001–003 so với 001–004, và output thiếu `note` của `sales.update_line`. Chi tiết và coverage từng operation nằm trong `docs/IMPLEMENTATION_STATUS.md`.
 
 ## Trạng thái GitHub
 

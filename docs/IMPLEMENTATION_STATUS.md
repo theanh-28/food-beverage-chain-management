@@ -1,6 +1,6 @@
 # Trạng thái triển khai
 
-Trạng thái hiện tại: **M2_BUSINESS_MIGRATION_VERIFIED** và **SQL_PENDING**, không phải `PROJECT_COMPLETED`.
+Trạng thái hiện tại: **M3A_API_ACCEPTANCE_BLOCKED** và **SQL_PENDING**, không phải `PROJECT_COMPLETED`.
 
 ## Baseline và phạm vi M1
 
@@ -17,6 +17,67 @@ Trạng thái hiện tại: **M2_BUSINESS_MIGRATION_VERIFIED** và **SQL_PENDING
 - Rehearsal PostgreSQL 17 bao phủ fresh install, upgrade foundation, dữ liệu hợp lệ, thiếu công thức, bốn nhóm collision, lỗi giữa migration, replay và hai giới hạn sequence. Fault injection dùng bản sao migration test, không sửa migration production.
 - Lỗi preflight/fault injection rollback toàn bộ 004, không ghi migration history, không để lại object dở và bảo toàn dữ liệu foundation/lịch sử.
 - Database thật chỉ được chạy khi có backup đã kiểm tra, quyền triển khai riêng và cửa sổ bảo trì không có tiến trình nghiệp vụ ghi dữ liệu. Checkpoint này không xác nhận database chính đã được nâng cấp.
+
+## Bằng chứng nghiệm thu API M3A
+
+`tests/test_business_api_acceptance.py` dùng migration runner 001–004 trong schema/database PostgreSQL 17 cách ly, bật 38 operation chỉ trong bộ nhớ và gọi endpoint FastAPI thật. Không cài lại `*_objects.sql`, không mock `SqlExecutor`, kết quả operation hoặc dependency nghiệp vụ.
+
+- Focused M3A: 4 passed, 1 warning. Full suite: 76 passed, 1 warning, tăng 4 test từ baseline M2 là 72; không skip. Ruff và `git diff --check` PASS.
+- 38/38 operation được gọi thành công qua FastAPI → Registry → validation → SqlExecutor → PostgreSQL, có assertion nghiệp vụ; Registry source vẫn `PENDING`.
+- HR tạo branch/manager, partial update employee, quyền và ca động theo `Asia/Ho_Chi_Minh`; Inventory dùng quyền HR thật; Sales dùng trigger/công thức và hàm tính tiền thật; Analytics đối chiếu cùng dữ liệu.
+- Tồn không tiêu hao trước `HOAN_TAT`; sau hoàn tất: NL1 nhận 100, tiêu hao 1.500, còn 98.500; NL2 nhận 50, tiêu hao 0.666. Doanh thu sau giảm là 14.20.
+- Error/transaction evidence: nhập hàng thiếu quyền và xóa món cha còn topping trả `BUSINESS_RULE_VIOLATION`, dữ liệu trước đó không bị thay đổi; GET write=405, unknown=404, invalid=422, Preview SQL=501.
+
+### Coverage 38 operation qua backend
+
+Mọi dòng dưới đây dùng migration 004, API thật và assertion trong `test_all_38_business_operations_through_real_backend`; trạng thái đều PASS ở mức thực thi/nghiệp vụ.
+
+| Operation | Dependency | Assertion chính |
+|---|---|---|
+| `hr.save_branch` | N/A | Branch và manager cùng transaction |
+| `hr.list_branches` | N/A | Lọc trạng thái, manager đúng |
+| `hr.save_employee` | HR | Tạo và partial update giữ trường cũ |
+| `hr.list_employees` | HR | Lọc đúng branch |
+| `hr.employee_detail` | HR | Trả tập quyền thật |
+| `hr.management_tree` | HR | Depth 0/1, `text[]` path |
+| `hr.save_permissions` | HR | Cấp SELL, NHAP_HANG |
+| `hr.list_permissions` | HR | Đúng hai quyền |
+| `hr.save_assignment` | HR | Tạo và cập nhật ca |
+| `hr.list_assignments` | HR | Lọc employee/branch/ngày |
+| `inventory.save_product` | N/A | Tạo và partial update |
+| `inventory.list_products` | N/A | Lọc DANG_BAN |
+| `inventory.product_detail` | Inventory | Công thức 3 chữ số thập phân |
+| `inventory.save_ingredient` | N/A | Tạo và partial update |
+| `inventory.list_ingredients` | N/A | Lọc DANG_DUNG |
+| `inventory.save_recipe` | Inventory | Món chính, topping, món xóa |
+| `inventory.save_supplier` | N/A | Tạo, nullable email update |
+| `inventory.list_suppliers` | N/A | Lọc HOP_TAC |
+| `inventory.create_receipt` | HR thật | Từ chối NV2, chấp nhận NV1 |
+| `inventory.list_receipts` | HR thật | Lọc branch/ngày |
+| `inventory.receipt_detail` | Inventory | Header và 2 lines lồng nhau |
+| `inventory.list_stock` | Sales thật | Nhập/tiêu hao/tồn trước-sau |
+| `inventory.update_threshold` | Inventory | Ngưỡng 99.000 |
+| `inventory.low_stock` | Sales thật | Chỉ NL1 dưới ngưỡng |
+| `sales.create_draft` | HR thật | Mã đơn, số phục vụ, quyền/ca |
+| `sales.add_line` | Inventory thật | Món chính, topping, trigger công thức |
+| `sales.update_line` | Sales | Quantity giữ 1, note được lưu |
+| `sales.delete_line` | Sales | Từ chối cha có topping, xóa dòng độc lập |
+| `sales.update_order` | Sales | Kênh, customer, giảm 5.25, phải trả 14.20 |
+| `sales.list_orders` | Sales | Lọc branch/ngày/NHAP |
+| `sales.order_detail` | Sales/Inventory | 2 lines, note, giá chốt, tổng tiền |
+| `sales.confirm_order` | HR/Inventory thật | DA_XAC_NHAN và chốt giá |
+| `sales.pay_order` | Sales thật | TIEN_MAT, phải trả 14.20 |
+| `sales.change_status` | HR thật | DANG_CHE_BIEN → HOAN_TAT |
+| `analytics.dashboard` | Sales/Inventory thật | Revenue, count, top TP1, low-stock count |
+| `analytics.revenue` | Sales thật | day/branch/channel đều 14.20 |
+| `analytics.top_products` | Sales thật | TP1 rank 1, SP1 rank 2, tiền trước giảm |
+| `analytics.inventory_flow` | Inventory/Sales thật | Nhập, tiêu hao, còn, đơn vị khớp |
+
+### Findings cần quyết định trước M3B
+
+1. **M3A-F01 — Precision/API representation (D2, BLOCKED):** PostgreSQL và Psycopg/Python giữ chính xác `Decimal('10000999999999899.99')`, nhưng FastAPI encode thành JSON number `1.00009999999999e+16`; khi JavaScript/JSON đọc lại là `10000999999999900`, lệch `+0.01`. Tiền thông thường, định lượng 3 chữ số và numeric trong JSON lines đã được kiểm chứng, nhưng tổng vượt miền chính xác của JavaScript Number không bảo toàn. Cần leader duyệt representation API; M3A không tự đổi number sang string hay thêm frontend decimal dependency.
+2. **M3A-F02 — Readiness nghiệp vụ (D2, BLOCKED):** `/ready` hiện trả cùng `200 {status: ready, business_table_count: 13}` cho database chỉ có 001–003 và database có 001–004. Unavailable trả 503 và Preview trả `database:not_used` đúng. Đề xuất sau khi Registry được kích hoạt: kiểm tra migration history/checksum 004 và ba shared function/object inventory, nhưng cần duyệt contract/error response.
+3. **M3A-F03 — `sales.update_line` output (D2, BLOCKED):** operation cập nhật note đúng và `sales.order_detail` đọc lại được, nhưng response trực tiếp không có cột `note` dù SQL contract mô tả “dòng sau cập nhật”. Cần leader chốt bổ sung cột output hay làm rõ contract; không tự đổi function/public response ở M3A.
 
 ## Bằng chứng kiểm thử M1
 

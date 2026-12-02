@@ -1,6 +1,6 @@
 # Hợp đồng tích hợp SQL
 
-`app/db/registry.py` là nguồn tên operation, file SQL và kiểu tham số có hiệu lực. Tài liệu này bổ sung ý nghĩa, đầu ra và tiêu chí để ba module có thể triển khai độc lập. Mọi operation nghiệp vụ hiện là `PENDING`; file skeleton chỉ là comment, không được đánh dấu `IMPLEMENTED` trước khi có SQL, test và review.
+`app/db/registry.py` là nguồn tên operation, file SQL và kiểu tham số có hiệu lực. Tài liệu này bổ sung ý nghĩa, đầu ra và tiêu chí tích hợp. SQL nghiệp vụ đã được cài bởi migration 004 và nghiệm thu backend M3A trong môi trường test; mọi operation runtime vẫn `PENDING` đến khi các blocker representation/readiness/output được quyết định và M3B cho phép kích hoạt.
 
 ## Quy ước chung
 
@@ -140,3 +140,9 @@ Các quyết định dưới đây đã được leader xác nhận trong PR #9;
 ### Quyết định chung đã được leader phê duyệt
 
 Các quy ước HR/Analytics và Inventory nêu trên đã được leader phê duyệt tại [biên bản quyết định chung ngày 02/12/2026](https://github.com/theanh-28/food-beverage-chain-management/pull/9#issuecomment-7345682516). Phê duyệt này chốt contract MVP nhưng không cấp số migration, không duyệt DDL migration và không bật Registry runtime.
+
+### Findings M3A chưa thay đổi contract
+
+- Tổng tiền PostgreSQL numeric lớn có thể mất precision khi Decimal được encode thành JSON number và đọc bằng JavaScript Number; chưa được phép đổi representation.
+- `/ready` chưa phân biệt foundation 001–003 với business objects 001–004; chưa thay đổi response contract.
+- `sales.update_line` lưu note nhưng response hiện không trả `note`; chờ quyết định làm rõ/bổ sung output.
