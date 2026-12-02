@@ -1,8 +1,37 @@
+from contextlib import contextmanager
 from pathlib import Path
 import re
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 SALES = ROOT / "database/modules/sales"
+
+
+
+@contextmanager
+def _sales_isolated_connection(database_url):
+    """Create a disposable schema with foundation migrations; never fall back to public."""
+    import psycopg
+
+    schema = f"sales_test_{uuid4().hex}"
+    quoted_schema = f'"{schema}"'
+    with psycopg.connect(database_url, autocommit=True) as admin:
+        admin.execute(f"CREATE SCHEMA {quoted_schema}")
+    try:
+        options = f"-c search_path={schema}"
+        with psycopg.connect(database_url, options=options) as conn:
+            for migration_name in (
+                "001_create_tables.sql",
+                "002_base_constraints.sql",
+                "003_review_schema_alignment.sql",
+            ):
+                migration = (ROOT / "database/migrations" / migration_name).read_text(encoding="utf-8")
+                conn.execute(migration, prepare=False)
+            yield conn
+    finally:
+        with psycopg.connect(database_url, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA IF EXISTS {quoted_schema} CASCADE")
+
 
 EXPECTED_OPERATIONS = {
     "list_orders.sql": "SELECT",
@@ -50,7 +79,7 @@ def test_sales_list_orders_accepts_null_filters(database_url):
         "date_to": None,
         "status": None,
     }
-    with psycopg.connect(database_url) as conn:
+    with _sales_isolated_connection(database_url) as conn:
         with conn.cursor() as cur:
             cur.execute(statement, params)
             cur.fetchall()
@@ -85,7 +114,7 @@ def test_sales_happy_path_and_order_totals(database_url):
     import psycopg
 
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
-    with psycopg.connect(database_url) as conn:
+    with _sales_isolated_connection(database_url) as conn:
         try:
             with conn.cursor() as cur:
                 # HR owns the real implementation. This transaction-local stub lets CI
@@ -244,7 +273,7 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
     import psycopg
 
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
-    with psycopg.connect(database_url) as conn:
+    with _sales_isolated_connection(database_url) as conn:
         try:
             with conn.cursor() as cur:
                 cur.execute(
@@ -963,7 +992,7 @@ def test_sales_payment_method_contract(database_url):
     import psycopg
 
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
-    with psycopg.connect(database_url) as conn:
+    with _sales_isolated_connection(database_url) as conn:
         try:
             with conn.cursor() as cur:
                 cur.execute(
@@ -1066,7 +1095,7 @@ def test_sales_cancellation_policy(database_url):
     import psycopg
 
     objects = (SALES / "sales_objects.sql").read_text(encoding="utf-8")
-    with psycopg.connect(database_url) as conn:
+    with _sales_isolated_connection(database_url) as conn:
         try:
             with conn.cursor() as cur:
                 cur.execute(
