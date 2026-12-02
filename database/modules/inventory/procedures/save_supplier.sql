@@ -1,3 +1,3 @@
--- PENDING - inventory.save_supplier - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: supplier:json; bảng nha_cung_cap. R13,B11; transaction có.
--- Output supplier đã lưu; ngừng dùng thay xóa khi đã có phiếu. Test nullable contact.
+-- inventory.save_supplier (R13,B11).
+-- Đầu vào: supplier:json. Kết quả: supplier đã lưu.
+SELECT * FROM fn_inventory_save_supplier(%(supplier)s::jsonb);

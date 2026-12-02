@@ -1,4 +1,6 @@
--- PENDING - analytics.inventory_flow - Phụ trách: Lê Ngọc Hiển.
--- Input: branch_id?:string, date_from/date_to?:date; dependency Sales/Inventory.
--- Output ingredient, received, consumed, remaining, unit; R15,B07,B13; không ghi.
--- Test topping tiêu hao và chỉ đơn hoàn tất.
+-- analytics.inventory_flow (R15, B07/B13): nhận bộ lọc chi nhánh/ngày tùy chọn.
+-- Dùng số liệu Inventory và gộp theo nguyên liệu, đơn vị khi xem nhiều chi nhánh.
+SELECT ingredient_id, sum(received) AS received, sum(consumed) AS consumed,
+       sum(remaining) AS remaining, unit
+FROM fn_calculate_inventory(%(branch_id)s::text, %(date_from)s::date, %(date_to)s::date)
+GROUP BY ingredient_id, unit ORDER BY ingredient_id;
