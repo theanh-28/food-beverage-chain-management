@@ -275,7 +275,7 @@ LANGUAGE sql STABLE AS $$
         FROM phieu_nhap p JOIN chi_tiet_nhap d USING (so_phieu)
         WHERE p_branch IS NULL OR p.ma_cn = p_branch
         UNION ALL
-        -- Tạm phân kỳ theo ngày tạo đơn tại Việt Nam, chờ thống nhất với Sales/Analytics.
+        -- Phân kỳ theo ngày tạo tại Việt Nam. Khi đơn chuyển sang HOAN_TAT, báo cáo kỳ tạo đơn sẽ tính lại tiêu hao.
         SELECT o.ma_cn, c.ma_nl, (o.thoi_diem_tao AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
                0, d.so_luong * c.dinh_luong
         FROM don_hang o JOIN dong_don d USING (ma_don) JOIN cong_thuc c USING (ma_sp)
