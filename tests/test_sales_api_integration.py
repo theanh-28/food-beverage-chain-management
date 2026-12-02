@@ -70,7 +70,8 @@ def test_all_sales_operations_through_api_and_executor(database_url, monkeypatch
                     (ma_sp,ten_mon,kich_co,loai_sp,trang_thai_sp,gia_ban)
                     VALUES
                     ('SP_SALES_API_DRINK','API drink','M','DO_UONG','DANG_BAN',100),
-                    ('SP_SALES_API_FOOD','API food','M','DO_AN_VAT','DANG_BAN',50);
+                    ('SP_SALES_API_FOOD','API food','M','DO_AN_VAT','DANG_BAN',50),
+                    ('SP_SALES_API_LARGE','API large food','M','DO_AN_VAT','DANG_BAN',600000000000.00);
                     """
                 )
 
@@ -131,6 +132,15 @@ def test_all_sales_operations_through_api_and_executor(database_url, monkeypatch
             })
             order_id = created["rows"][0]["order_id"]
             assert created["rows"][0]["order_status"] == "NHAP"
+
+            too_large_quantity = call("sales.add_line", {
+                "order_id": order_id,
+                "product_id": "SP_SALES_API_DRINK",
+                "quantity": 2147483648,
+                "parent_line": None,
+                "note": None,
+            }, expected_status=422)
+            assert too_large_quantity["detail"]["code"] == "INVALID_PARAMETERS"
 
             drink = call("sales.add_line", {
                 "order_id": order_id,
@@ -212,6 +222,35 @@ def test_all_sales_operations_through_api_and_executor(database_url, monkeypatch
                 "status": "HOAN_TAT",
             })
             assert any(row["order_id"] == order_id for row in listed_after["rows"])
+
+            # Derived order totals are unbounded numeric values; a valid subtotal
+            # above numeric(14,2) must remain readable instead of becoming HTTP 500.
+            large_order = call("sales.create_draft", {
+                "branch_id": "CN_SALES_API",
+                "employee_id": "NV_SALES_API",
+                "sales_channel": "MANG_DI",
+                "customer": None,
+            })["rows"][0]["order_id"]
+            call("sales.add_line", {
+                "order_id": large_order,
+                "product_id": "SP_SALES_API_LARGE",
+                "quantity": 2,
+                "parent_line": None,
+                "note": None,
+            })
+            large_detail = call("sales.order_detail", {"order_id": large_order})
+            assert float(large_detail["rows"][0]["merchandise_amount"]) == 1200000000000.0
+            rejected_discount = call("sales.update_order", {
+                "order_id": large_order,
+                "sales_channel": None,
+                "discount_type": "SO_TIEN",
+                "discount_value": 1000000000000,
+                "customer": None,
+            }, expected_status=400)
+            assert rejected_discount["detail"]["code"] == "BUSINESS_RULE_VIOLATION"
+            unchanged_detail = call("sales.order_detail", {"order_id": large_order})
+            assert float(unchanged_detail["rows"][0]["merchandise_amount"]) == 1200000000000.0
+            assert float(unchanged_detail["rows"][0]["discount_value"]) == 0.0
 
             # API maps a business exception to HTTP 400 and Executor rolls back the
             # failing operation without changing the previously committed draft.
