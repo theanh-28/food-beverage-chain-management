@@ -34,7 +34,7 @@
 
 `trang_thai_cn`: `HOAT_DONG`, `NGUNG_HOAT_DONG`; `trang_thai_nv`: `DANG_LAM`, `NGUNG_LAM`; `trang_thai_ncc`: `HOP_TAC`, `NGUNG_HOP_TAC`; `trang_thai_nl`: `DANG_DUNG`, `NGUNG_DUNG`; `loai_sp`: `DO_UONG`, `DO_AN_VAT`, `TOPPING`; `trang_thai_sp`: `DANG_BAN`, `NGUNG_BAN`; `kenh_ban`: `TAI_CHO`, `MANG_DI`, `GIAO_HANG`; `trang_thai_don`: `NHAP`, `DA_XAC_NHAN`, `DANG_CHE_BIEN`, `HOAN_TAT`, `HUY`; `loai_giam`: `KHONG_GIAM`, `PHAN_TRAM`, `SO_TIEN`; `trang_thai_tt`: `CHUA_THANH_TOAN`, `DA_THANH_TOAN`.
 
-Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
+Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. Cột tiền lưu trữ `numeric(14,2)` có giới hạn 999999999999.99; `discount_value` phải nằm trong miền cột trước khi ghi. Tổng tiền suy diễn (tiền hàng/giảm thực tế/phải trả) dùng `numeric` không giới hạn precision để tổng nhiều dòng hợp lệ không bị tràn chỉ vì tổng vượt precision của một cột đơn giá. Tham số Registry kiểu `integer` được API giới hạn trong miền PostgreSQL int4 trước khi gọi Executor. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
 
 ## Sales - Hoàng Hoài Nam
 
@@ -48,8 +48,8 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `sales.delete_line` `procedures/delete_line.sql` | `order_id`, `line_no` | `order_id`, `line_no`, `deleted:boolean` | R7,B11; transaction có; từ chối xóa dòng đồ uống còn topping, phải xóa topping trước. |
 | `sales.update_order` `procedures/update_order.sql` | `order_id`, `sales_channel?`, `discount_type?`, `discount_value?`, `customer?` | `order_id`, `sales_channel`, `discount_type`, `discount_value`, `actual_discount`, `amount_due` | R6,R8,R10,B08-B11; transaction có; chỉ đổi kênh khi `NHAP`, sau đó áp dụng B09. |
 | `sales.confirm_order` `procedures/confirm_order.sql` | `order_id`, `employee_id` | `order_id`, `order_status`, `confirmed_at?`, `merchandise_amount`, `actual_discount`, `amount_due` | R7,R9,R10,B02,B06,B11; transaction có; chốt giá và có món chính. |
-| `sales.pay_order` `procedures/pay_order.sql` | `order_id`, `payment_method`, `reference?` | `order_id`, `payment_status`, `paid_at`, `amount_due` | R9-R10,B10-B11; transaction/locking có: khóa đúng đơn, kiểm `DA_XAC_NHAN` và chưa thanh toán trong cùng transaction. |
-| `sales.change_status` `procedures/change_status.sql` | `order_id`, `status`, `employee_id` | `order_id`, `order_status`, `payment_status` | R9,B02,B10-B11; transaction có; chỉ luồng hợp lệ nháp/xác nhận/chế biến/hoàn tất/hủy. |
+| `sales.pay_order` `procedures/pay_order.sql` | `order_id`, `payment_method`, `reference?` | `order_id`, `payment_status`, `paid_at`, `amount_due` | R9-R10,B10-B11; transaction/locking có: khóa đúng đơn, kiểm `DA_XAC_NHAN` và chưa thanh toán; chỉ `TIEN_MAT`/`CHUYEN_KHOAN`, reference theo D2-01. |
+| `sales.change_status` `procedures/change_status.sql` | `order_id`, `status`, `employee_id` | `order_id`, `order_status`, `payment_status` | R9,B02,B10-B11; transaction có; chỉ hủy `NHAP`/`DA_XAC_NHAN` chưa thanh toán; chuyển chế biến/hoàn tất phải đã thanh toán (D2-02). |
 
 ## Inventory - Lê Nguyễn Trung Kiên
 
@@ -103,7 +103,7 @@ Tiền tố: `fn_` Function, `sp_` Stored Procedure, `vw_` View, `trg_` Trigger,
 
 ### Đồng thời và người phụ trách chi nhánh
 
-`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập.
+`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập. `sales.create_draft` dùng transaction-scoped advisory lock theo `(branch_id, ngày Asia/Ho_Chi_Minh)` để cấp số phục vụ; timestamp tạo đơn và kiểm quyền HR được lấy sau khi lấy lock. Nếu phải chờ qua nửa đêm, function xác định lại ngày Việt Nam và lấy lock của ngày mới trước khi cấp số. Kiểm thử cạnh tranh cấp số bằng hai kết nối độc lập trong cùng chi nhánh/ngày. `sales.confirm_order`, `sales.pay_order` và `sales.change_status` lấy timestamp nghiệp vụ ngay sau khi lấy row lock trên đơn; HR permission (với operation có kiểm quyền) và thời điểm ghi nhận dùng cùng timestamp. Test dùng hai kết nối, giữ row lock rồi xác nhận timestamp/HR audit sau khi nhả khóa.
 
 Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nhánh, có `DANG_LAM` và chưa phụ trách chi nhánh khác. Không chuyển chi nhánh hoặc xóa nhân viên phụ trách nếu chưa có người thay thế. Quy tắc này hiện là SQL nghiệp vụ HR theo R1/B02, không thay đổi DDL foundation.
 
@@ -111,8 +111,16 @@ Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nh
 
 Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. Thành viên gửi DDL đề xuất trong PR; leader đặt tên `NNN_mo_ta.sql`, review dependency/checksum rồi merge. Không sửa migration đã áp dụng.
 
+### Quyết định Sales đã được leader phê duyệt
+
+Các quyết định dưới đây đã được leader xác nhận trong PR #9; đây là quyết định nghiệp vụ, không đồng nghĩa DDL đã được cấp migration hoặc PR đã được nghiệm thu/merge.
+
+1. **D2-01 – Phương thức thanh toán:** chỉ nhận chính xác `TIEN_MAT` và `CHUYEN_KHOAN` (phân biệt hoa thường, không chấp nhận khoảng trắng đầu/cuối). `TIEN_MAT` cho phép `reference=NULL`; nếu có reference thì phải không rỗng/không chỉ whitespace và tối đa 100 ký tự. `CHUYEN_KHOAN` bắt buộc reference không chỉ whitespace, tối đa 100 ký tự. Không tích hợp cổng/ngân hàng.
+2. **D2-02 – Hủy đơn:** chỉ hủy `NHAP` hoặc `DA_XAC_NHAN` khi `CHUA_THANH_TOAN`. Không hủy đơn đã thanh toán, đang chế biến, hoàn tất hoặc đã hủy. Vẫn kiểm quyền `SELL` và khóa dòng đơn.
+3. **D2-03 – Phạm vi MVP:** mỗi đơn chỉ có một lần thanh toán thành công và một phương thức; chống thanh toán trùng. Split payment và refund toàn phần/một phần được DEFERRED, không thay đổi schema trong PR này.
+
 ### Điểm còn cần thống nhất khi triển khai
 
 1. Cột `path` của `hr.management_tree` dùng `text`, `text[]` hay JSON; các cột `employee_id`, `manager_id`, `depth` đã chốt.
 2. Quy tắc thay thế/cập nhật chênh lệch công thức trong `inventory.save_recipe`; contract hiện yêu cầu kết quả cuối cùng có ít nhất một dòng.
-3. Cấu trúc `reference` theo từng phương thức thanh toán, vì PDF chỉ cho phép NULL với tiền mặt mà không định nghĩa miền phương thức.
+3. Phân kỳ tiêu hao nguyên liệu giữa Sales/Inventory/Analytics là quyết định riêng, chưa nằm trong phê duyệt D2 ở PR #9.

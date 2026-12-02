@@ -1,4 +1,4 @@
--- PENDING - sales.pay_order - Phụ trách: Hoàng Hoài Nam.
--- Input: order_id, payment_method:string; reference:string?. Bảng: don_hang.
--- R9-R10,B10-B11; READ COMMITTED, row-level locking cùng quy ước cho mọi thao tác đổi đơn.
--- Output trạng thái thanh toán, paid_at, amount_due; test cạnh tranh, trạng thái sai, tiền mặt NULL.
+-- sales.pay_order: khóa hàng đơn để ngăn thanh toán trùng trong READ COMMITTED.
+SELECT * FROM fn_sales_pay_order(
+    %(order_id)s::text, %(payment_method)s::text, %(reference)s::text
+);
