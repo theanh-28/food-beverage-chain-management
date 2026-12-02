@@ -34,7 +34,7 @@
 
 `trang_thai_cn`: `HOAT_DONG`, `NGUNG_HOAT_DONG`; `trang_thai_nv`: `DANG_LAM`, `NGUNG_LAM`; `trang_thai_ncc`: `HOP_TAC`, `NGUNG_HOP_TAC`; `trang_thai_nl`: `DANG_DUNG`, `NGUNG_DUNG`; `loai_sp`: `DO_UONG`, `DO_AN_VAT`, `TOPPING`; `trang_thai_sp`: `DANG_BAN`, `NGUNG_BAN`; `kenh_ban`: `TAI_CHO`, `MANG_DI`, `GIAO_HANG`; `trang_thai_don`: `NHAP`, `DA_XAC_NHAN`, `DANG_CHE_BIEN`, `HOAN_TAT`, `HUY`; `loai_giam`: `KHONG_GIAM`, `PHAN_TRAM`, `SO_TIEN`; `trang_thai_tt`: `CHUA_THANH_TOAN`, `DA_THANH_TOAN`.
 
-Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
+Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. Cột tiền lưu trữ `numeric(14,2)` có giới hạn 999999999999.99; `discount_value` phải nằm trong miền cột trước khi ghi. Tổng tiền suy diễn (tiền hàng/giảm thực tế/phải trả) dùng `numeric` không giới hạn precision để tổng nhiều dòng hợp lệ không bị tràn chỉ vì tổng vượt precision của một cột đơn giá. Tham số Registry kiểu `integer` được API giới hạn trong miền PostgreSQL int4 trước khi gọi Executor. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
 
 ## Sales - Hoàng Hoài Nam
 
@@ -103,7 +103,7 @@ Tiền tố: `fn_` Function, `sp_` Stored Procedure, `vw_` View, `trg_` Trigger,
 
 ### Đồng thời và người phụ trách chi nhánh
 
-`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập. `sales.create_draft` dùng transaction-scoped advisory lock theo `(branch_id, ngày Asia/Ho_Chi_Minh)` để cấp số phục vụ; timestamp tạo đơn và kiểm quyền HR được lấy sau khi lấy lock. Nếu phải chờ qua nửa đêm, function xác định lại ngày Việt Nam và lấy lock của ngày mới trước khi cấp số. Kiểm thử cạnh tranh cấp số bằng hai kết nối độc lập trong cùng chi nhánh/ngày.
+`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập. `sales.create_draft` dùng transaction-scoped advisory lock theo `(branch_id, ngày Asia/Ho_Chi_Minh)` để cấp số phục vụ; timestamp tạo đơn và kiểm quyền HR được lấy sau khi lấy lock. Nếu phải chờ qua nửa đêm, function xác định lại ngày Việt Nam và lấy lock của ngày mới trước khi cấp số. Kiểm thử cạnh tranh cấp số bằng hai kết nối độc lập trong cùng chi nhánh/ngày. `sales.confirm_order`, `sales.pay_order` và `sales.change_status` lấy timestamp nghiệp vụ ngay sau khi lấy row lock trên đơn; HR permission (với operation có kiểm quyền) và thời điểm ghi nhận dùng cùng timestamp. Test dùng hai kết nối, giữ row lock rồi xác nhận timestamp/HR audit sau khi nhả khóa.
 
 Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nhánh, có `DANG_LAM` và chưa phụ trách chi nhánh khác. Không chuyển chi nhánh hoặc xóa nhân viên phụ trách nếu chưa có người thay thế. Quy tắc này hiện là SQL nghiệp vụ HR theo R1/B02, không thay đổi DDL foundation.
 
