@@ -1368,3 +1368,34 @@ def test_sales_transition_timestamps_are_taken_after_row_lock(database_url):
             "SELECT occurred_at FROM sales_hr_permission_audit ORDER BY occurred_at DESC LIMIT 1"
         ).fetchone()[0]
         assert status_permission_at >= status_released_at
+
+
+
+def test_sales_schema_fixture_does_not_touch_external_sequence(database_url):
+    import psycopg
+
+    sentinel_schema = f"sales_sentinel_{uuid4().hex}"
+    quoted_sentinel = f'"{sentinel_schema}"'
+    try:
+        with psycopg.connect(database_url, autocommit=True) as admin:
+            admin.execute(f"CREATE SCHEMA {quoted_sentinel}")
+            admin.execute(f"CREATE SEQUENCE {quoted_sentinel}.seq_sales_order_id START WITH 700")
+        with _sales_isolated_connection(database_url) as conn:
+            current_schema, explicit_schemas = conn.execute(
+                "SELECT current_schema(), current_schemas(false)"
+            ).fetchone()
+            assert current_schema.startswith("sales_test_")
+            assert explicit_schemas == [current_schema]
+            conn.execute((SALES / "sales_objects.sql").read_text(encoding="utf-8"), prepare=False)
+            assert conn.execute("SELECT nextval('seq_sales_order_id')").fetchone()[0] == 1
+            external_state = conn.execute(
+                f"SELECT last_value,is_called FROM {quoted_sentinel}.seq_sales_order_id"
+            ).fetchone()
+            assert external_state == (700, False)
+        with psycopg.connect(database_url) as verify:
+            assert verify.execute(
+                f"SELECT last_value,is_called FROM {quoted_sentinel}.seq_sales_order_id"
+            ).fetchone() == (700, False)
+    finally:
+        with psycopg.connect(database_url, autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA IF EXISTS {quoted_sentinel} CASCADE")
