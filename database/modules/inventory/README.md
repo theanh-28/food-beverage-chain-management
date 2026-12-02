@@ -27,3 +27,18 @@ Trưởng nhóm duyệt ngày 01/12/2026 trong PR #8.
 ### Chuẩn bị migration
 
 - Trước khi cấp migration, đối chiếu mã phiếu cũ với sequence, rà dòng bán thiếu công thức và trình phương án xử lý dữ liệu lịch sử. Kiểm tra thứ tự cài quyền HR, object Inventory, Sales/Analytics và thử khôi phục trên dữ liệu đại diện. Registry chờ nghiệm thu tích hợp.
+
+## Kiểm thử tích hợp với Sales và HR thật
+
+Chạy trên PostgreSQL thử nghiệm. Tạo worktree tạm từ commit Inventory cần kiểm tra, rồi lấy SQL Sales và HR đã review vào worktree đó. Hai commit dưới đây tương ứng với review ngày 02/12/2026. Đặt `DATABASE_URL` cho database thử nghiệm.
+
+```sh
+git worktree add --detach ../inventory-integration HEAD
+cd ../inventory-integration
+git restore --source=cca7283 --worktree -- database/modules/sales
+git restore --source=8277048 --worktree -- database/modules/hr_analytics
+uv sync --locked --extra dev
+uv run --locked pytest -q tests/test_inventory.py::test_inventory_sales_hr_end_to_end
+```
+
+Test dùng schema riêng, nạp hàm phân quyền HR thật và bật operation trong bộ nhớ của tiến trình test. Kịch bản kiểm tra quyền nhập hàng, trigger yêu cầu công thức qua API Sales, món có topping và giảm giá, doanh thu khi đã thanh toán và tồn kho trước/sau khi hoàn tất. Kết quả cảnh báo được đối chiếu với dashboard trên cùng chi nhánh, không giới hạn ngày. Hai quyết định về thay công thức và ngày phân kỳ vẫn chờ trưởng nhóm chốt tại [SQL_CONTRACTS.md](../../../docs/SQL_CONTRACTS.md).

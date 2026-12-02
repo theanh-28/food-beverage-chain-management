@@ -255,3 +255,65 @@ def test_negative_stock_without_configured_threshold(inventory):
         assert (row["ingredient_id"], row["quantity_remaining"], row["minimum_threshold"]) == ("NL1", -3, 0)
         with psycopg.connect(url) as conn:
             assert conn.execute("SELECT count(*) FROM ton").fetchone()[0] == int(configured)
+
+
+def test_inventory_sales_hr_end_to_end(inventory, monkeypatch):
+    """Dùng SQL của cả ba module trong worktree tích hợp (xem README Inventory)."""
+    objects = ROOT / "database/modules"
+    sales = objects / "sales/sales_objects.sql"
+    hr = objects / "hr_analytics/hr_objects.sql"
+    if not (sales.exists() and hr.exists()):
+        pytest.skip("Cần ghép SQL Sales và HR vào worktree kiểm thử")
+
+    run, url = inventory
+    with psycopg.connect(url) as conn:
+        conn.execute("DROP FUNCTION fn_check_employee_permission(text,text,text,timestamptz)")
+        conn.execute(sales.read_text())
+        conn.execute(hr.read_text())
+        conn.execute("INSERT INTO nhan_vien_quyen VALUES ('NV1','SELL'), ('NV1','NHAP_HANG')")
+        conn.execute("""INSERT INTO phan_cong
+            SELECT 'NV1', n + 2, (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date + n,
+                   '00:00'::time, '24:00'::time, 'Bán và nhập', 'CN1'
+            FROM generate_series(0,1) AS n""")
+        moment = conn.execute("SELECT now()").fetchone()[0].isoformat()
+    monkeypatch.setattr(registry, "OPERATIONS", tuple(
+        replace(op, status="IMPLEMENTED") if op.module in {"sales", "hr_analytics"} else op
+        for op in registry.OPERATIONS
+    ))
+    client = TestClient(app)
+
+    def call(operation, *, expected=200, **params):
+        response = client.post("/api/operations/" + operation, json={"params": params})
+        assert response.status_code == expected, response.text
+        if expected == 200:
+            return response.json()["rows"][0]
+
+    supplier(run)
+    ingredient(run, "NL1")
+    product(run, "SP1")
+    product(run, "TP1", "TOPPING")
+    receipt = dict(supplier_id="NCC1", branch_id="CN1", received_at=moment)
+    lines = [dict(ingredient_id="NL1", quantity=1, unit_price=2)]
+    run("create_receipt", receipt=dict(receipt, employee_id="NV2"), lines=lines, expected=400)
+    run("create_receipt", receipt=dict(receipt, employee_id="NV1"), lines=lines)
+    order = call("sales.create_draft", branch_id="CN1", employee_id="NV1", sales_channel="TAI_CHO",
+                 customer=None)["order_id"]
+    line = dict(order_id=order, product_id="SP1", quantity=1, note=None, parent_line=None)
+    call("sales.add_line", **line, expected=400)
+    for code, amount in [("SP1", 2), ("TP1", 1)]:
+        run("save_recipe", product_id=code, lines=[dict(ingredient_id="NL1", quantity=amount)])
+    parent = call("sales.add_line", **line)["line_no"]
+    call("sales.add_line", **dict(line, product_id="TP1", quantity=2, parent_line=parent))
+    run("save_recipe", product_id="SP1", lines=[dict(ingredient_id="NL1", quantity=3)], expected=400)
+    call("sales.update_order", order_id=order, discount_type="SO_TIEN", discount_value=5,
+         customer=None, sales_channel=None)
+    call("sales.confirm_order", order_id=order, employee_id="NV1")
+    call("sales.pay_order", order_id=order, payment_method="TIEN_MAT", reference=None)
+    for status, remaining in [("DANG_CHE_BIEN", 1), ("HOAN_TAT", -3)]:
+        call("sales.change_status", order_id=order, status=status, employee_id="NV1")
+        stock, = run("list_stock", branch_id="CN1")
+        assert stock["quantity_remaining"] == remaining
+        alerts = run("low_stock", branch_id="CN1")
+        dashboard = call("analytics.dashboard", branch_id="CN1", date_from=None, date_to=None)
+        assert dashboard["low_stock_count"] == len(alerts) == int(remaining < 0)
+        assert dashboard["revenue"] == 40  # (1 món + 2 topping) × 15 − 5

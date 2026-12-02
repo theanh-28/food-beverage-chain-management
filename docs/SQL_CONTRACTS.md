@@ -129,3 +129,8 @@ Trưởng nhóm duyệt ngày 01/12/2026 trong PR #8.
 
 - D2-01a/b: phiếu nhập mới yêu cầu nhà cung cấp `HOP_TAC` và mọi nguyên liệu `DANG_DUNG`. Từ chối toàn bộ phiếu nếu một điều kiện sai. Trạng thái mới chỉ áp dụng cho giao dịch mới, lịch sử phiếu và công thức vẫn tra cứu được.
 - D2-02: Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu do `fn_calculate_inventory` trả về mà chưa có dòng `TON`. Cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng. Tồn bằng ngưỡng không cảnh báo. Đây là quy tắc hiển thị, không tạo dòng ngưỡng và không chặn bán.
+
+### Hai quy tắc Inventory chờ trưởng nhóm chốt trước nghiệm thu
+
+- Công thức: đề xuất giữ cách thay toàn bộ danh sách nguyên liệu trong một giao dịch khi sản phẩm chưa có dòng bán. Khi một dòng lỗi, công thức cũ được giữ nguyên. Sau dòng bán đầu tiên, dùng mã sản phẩm mới để khai báo công thức khác.
+- Phân kỳ tiêu hao: đề xuất MVP tính các đơn hiện ở trạng thái `HOAN_TAT`, nhóm theo ngày tạo đơn tại Việt Nam. Ví dụ đơn tạo ngày 01/12 và hoàn tất ngày 02/12: khi chạy lại báo cáo ngày 01/12, lượng tiêu hao của đơn mới xuất hiện. Số liệu kỳ cũ được tính lại theo trạng thái hiện tại. Nếu chọn ngày hoàn tất thực tế, cần thiết kế cách lưu thời điểm hoàn tất và trình migration riêng.
