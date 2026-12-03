@@ -30,3 +30,5 @@ uv run uvicorn app.main:app --reload
 Trong Docker, hostname là `db`; khi backend chạy trực tiếp trên Windows, dùng `localhost`. Chạy kiểm thử local bằng `uv run pytest -q` và lint bằng `uv run ruff check .`. Preview không cần PostgreSQL: đặt `APP_MODE=preview` trước khi chạy Uvicorn. Không commit `.venv`; `uv.lock` được commit để đồng bộ dependency.
 
 Thành viên bắt đầu tại `docs/tasks/`, `docs/SQL_CONTRACTS.md` và Registry.
+
+Giao diện M4A đang nghiệm thu: `/employees` có các mục Chi nhánh, Nhân viên, Cây quản lý và Phân công; `/products` có Sản phẩm, Nguyên liệu và Công thức. Tạo chi nhánh bằng một form gồm cả hồ sơ người phụ trách. Cấp quyền trong chi tiết nhân viên sẽ thay toàn bộ tập quyền. Sửa công thức gửi toàn bộ danh sách nguyên liệu; sản phẩm đã có dòng bán có thể bị SQL từ chối thay công thức. Các giá trị decimal hiển thị từ chuỗi API; không nhập JSON thủ công trên hai trang này. Trạng thái nghiệm thu và checklist nằm trong `docs/IMPLEMENTATION_STATUS.md`.

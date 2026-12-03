@@ -1,6 +1,6 @@
 const api = window.businessApi;
 const isHr = document.body.dataset.page === "employees";
-const state = { branches: [], employees: [], products: [], ingredients: [], assignments: [], selected: null, editing: null, busy: false, serial: 0 };
+const state = { branches: [], employees: [], products: [], ingredients: [], assignments: [], selected: null, editing: null, busy: false, serial: 0, editorSerial: 0 };
 const $ = (selector) => document.querySelector(selector);
 const element = (tag, text, className) => { const node = document.createElement(tag); node.textContent = text == null ? "" : String(text); if (className) node.className = className; return node; };
 const labels = { HOAT_DONG: "Hoạt động", NGUNG_HOAT_DONG: "Ngừng hoạt động", DANG_LAM: "Đang làm", NGUNG_LAM: "Ngừng làm", DANG_BAN: "Đang bán", NGUNG_BAN: "Ngừng bán", DANG_DUNG: "Đang dùng", NGUNG_DUNG: "Ngừng dùng", DO_UONG: "Đồ uống", DO_AN_VAT: "Đồ ăn vặt", TOPPING: "Topping" };
@@ -24,7 +24,8 @@ function formField(name, label, value = "", options = null, required = false, ty
 }
 const statusOptions = (values) => values.map((code) => [code, labels[code] || code]);
 function openEditor(kind, record = null) {
-  state.editing = { kind, record }; const fields = $("#editor-fields"); fields.replaceChildren(); $("#editor-extra").replaceChildren();
+  if (!api.isReady() || state.busy) return;
+  state.editorSerial++; state.editing = { kind, record }; const fields = $("#editor-fields"); fields.replaceChildren(); $("#editor-extra").replaceChildren();
   $("#management-form").querySelector("[type=submit]").classList.remove("d-none");
   const add = (...args) => fields.append(formField(...args)); const value = (key) => record?.[key] ?? "";
   $("#editor-title").textContent = `${record ? "Chỉnh sửa" : "Thêm"} ${kind === "branch" ? "chi nhánh" : kind === "employee" ? "nhân viên" : kind === "assignment" ? "phân công" : kind === "product" ? "sản phẩm" : kind === "ingredient" ? "nguyên liệu" : "công thức"}`;
@@ -45,7 +46,7 @@ function openEditor(kind, record = null) {
   } else if (kind === "ingredient") {
     add("ingredient_id", "Mã nguyên liệu", value("ingredient_id"), null, true); add("name", "Tên", value("name"), null, !record); add("unit", "Đơn vị", value("unit"), null, !record); add("storage", "Bảo quản", value("storage")); add("status", "Trạng thái", value("status") || "DANG_DUNG", statusOptions(["DANG_DUNG", "NGUNG_DUNG"]));
   } else recipeEditor(record);
-  if (record && kind !== "recipe") fields.querySelector(`[name=${kind === "branch" ? "branch_id" : kind === "employee" || kind === "assignment" ? "employee_id" : `${kind}_id`}]`).readOnly = true;
+  if (record && kind !== "recipe") { const key = fields.querySelector(`[name=${kind === "branch" ? "branch_id" : kind === "employee" || kind === "assignment" ? "employee_id" : `${kind}_id`}]`); if (key.tagName === "SELECT") key.disabled = true; else key.readOnly = true; }
   $("#editor").classList.remove("d-none"); $("#editor").scrollIntoView({ behavior: "smooth" });
 }
 function employeeFields(add, prefix, record, manager = false) {
@@ -66,14 +67,14 @@ async function submit(event) {
   try {
     if (kind === "branch") { id = "hr.save_branch"; const branch = changed(input, record, ["branch_id", "name", "address", "phone", "opened_on", "status"]); branch.branch_id = input.branch_id; if (!record) { const manager = {}; Object.keys(input).filter((key) => key.startsWith("manager_")).forEach((key) => { manager[key.slice(8)] = input[key]; }); manager.branch_id = branch.branch_id; manager.manager_id = null; manager.salary = api.decimal(manager.salary, 2, 14); branch.manager = manager; } else if (input.manager_id && input.manager_id !== record.manager_id) branch.manager = { employee_id: input.manager_id }; params = { branch }; }
     if (kind === "employee") { id = "hr.save_employee"; const employee = changed(input, record, ["employee_id", "name", "phone", "email", "start_date", "status", "role", "salary", "branch_id", "manager_id"], ["manager_id"]); employee.employee_id = input.employee_id; if (employee.salary !== undefined) employee.salary = api.decimal(employee.salary, 2, 14); params = { employee }; }
-    if (kind === "assignment") { id = "hr.save_assignment"; const assignment = changed(input, record, ["employee_id", "branch_id", "work_date", "start_time", "end_time", "task"]); assignment.employee_id = input.employee_id; if (record) assignment.assignment_no = record.assignment_no; params = { assignment }; }
+    if (kind === "assignment") { id = "hr.save_assignment"; const assignment = changed(input, record, ["employee_id", "branch_id", "work_date", "start_time", "end_time", "task"]); assignment.employee_id = record ? record.employee_id : input.employee_id; if (record) assignment.assignment_no = record.assignment_no; params = { assignment }; }
     if (kind === "product") { id = "inventory.save_product"; const product = changed(input, record, ["product_id", "name", "size", "type", "price", "description", "status"], ["description"]); product.product_id = input.product_id; if (product.price !== undefined) product.price = api.decimal(product.price, 2, 14); params = { product }; }
     if (kind === "ingredient") { id = "inventory.save_ingredient"; const ingredient = changed(input, record, ["ingredient_id", "name", "unit", "storage", "status"], ["storage"]); ingredient.ingredient_id = input.ingredient_id; params = { ingredient }; }
     if (kind === "recipe") { id = "inventory.save_recipe"; const lines = [...form.querySelectorAll(".recipe-row")].map((row) => ({ ingredient_id: row.querySelector("[name=ingredient_id]").value, quantity: api.decimal(row.querySelector("[name=quantity]").value, 3, 14) })); if (!lines.length || new Set(lines.map((line) => line.ingredient_id)).size !== lines.length) throw new Error("Công thức cần nguyên liệu không trùng lặp."); params = { product_id: record.product_id, lines }; }
     state.busy = true; const button = form.querySelector("[type=submit]"); button.disabled = true; button.textContent = "Đang lưu…";
-    try { await api.call(id, params); api.message("Đã lưu thành công. Đang tải lại dữ liệu chính thức…", "success"); $("#editor").classList.add("d-none"); try { await load(); api.message("Đã lưu và tải lại dữ liệu.", "success"); } catch (error) { api.message(`Đã lưu, nhưng tải lại thất bại: ${error.message}`, "warning"); } }
+    try { await api.call(id, params); api.message("Đã lưu thành công. Đang tải lại dữ liệu chính thức…", "success"); $("#editor").classList.add("d-none"); try { await load(); if (kind === "recipe") await showRecipe(record.product_id); api.message("Đã lưu và tải lại dữ liệu.", "success"); } catch (error) { api.message(`Đã lưu, nhưng tải lại thất bại: ${error.message}`, "warning"); } }
     finally { state.busy = false; button.disabled = false; button.textContent = "Lưu"; }
-  } catch (error) { api.message(kind === "recipe" && /BUSINESS|nghiệp vụ/.test(error.message) ? "Không thể đổi công thức sản phẩm đã bán; hãy dùng mã sản phẩm mới." : error.message, "danger"); }
+  } catch (error) { api.message(error.message, "danger"); }
 }
 async function load() {
   if (!api.isReady()) return; const serial = ++state.serial;
@@ -94,10 +95,10 @@ function renderHr() {
   render($("#assignment-list"), [["Nhân viên", (r) => r.employee_id], ["Chi nhánh", (r) => r.branch_id], ["Ngày", (r) => r.work_date], ["Ca", (r) => `${r.start_time} – ${r.end_time}`], ["Nhiệm vụ", (r) => r.task]], state.assignments.filter((r) => (!date || r.work_date === date) && (!ab || r.branch_id === ab) && (!ae || r.employee_id === ae)), [["Sửa", (r) => openEditor("assignment", r)]]);
 }
 async function employeeDetail(record) {
-  const serial = ++state.serial;
-  try { const [details, permissions] = await Promise.all([api.call("hr.employee_detail", { employee_id: record.employee_id }), api.call("hr.list_permissions", { employee_id: record.employee_id })]); if (serial !== state.serial) return;
+  const serial = ++state.serial, editorSerial = ++state.editorSerial;
+  try { const [details, permissions] = await Promise.all([api.call("hr.employee_detail", { employee_id: record.employee_id }), api.call("hr.list_permissions", { employee_id: record.employee_id })]); if (serial !== state.serial || editorSerial !== state.editorSerial) return;
     const detail = details[0]; const current = permissions.map((r) => r.permission); const section = $("#editor"); section.classList.remove("d-none"); $("#editor-title").textContent = `Chi tiết ${detail.name}`; $("#editor-fields").replaceChildren(); $("#editor-extra").replaceChildren();
-    const box = $("#editor-extra"); box.append(element("p", `Mã: ${detail.employee_id} · Chi nhánh: ${detail.branch_id} · Cấp trên: ${detail.manager_id || "Không có"}`)); box.append(element("h4", "Quyền thao tác", "h6"));
+    const box = $("#editor-extra"); for (const [label, key] of [["Mã", "employee_id"], ["Họ tên", "name"], ["Điện thoại", "phone"], ["Email", "email"], ["Ngày vào làm", "start_date"], ["Trạng thái", "status"], ["Chức vụ", "role"], ["Lương", "salary"], ["Chi nhánh", "branch_id"], ["Cấp trên", "manager_id"]]) box.append(element("p", `${label}: ${detail[key] ?? "Không có"}`, "mb-1")); box.append(element("h4", "Quyền thao tác", "h6 mt-3"));
     const checks = [...new Set([...current, "SELL", "NHAP_HANG"])].map((permission) => { const label = element("label", "", "form-check me-3"); const input = element("input", "", "form-check-input"); input.type = "checkbox"; input.checked = current.includes(permission); input.value = permission; label.append(input, element("span", ` ${permission}`, "form-check-label")); box.append(label); return input; });
     const save = element("button", "Lưu toàn bộ quyền", "btn btn-primary d-block mt-3"); save.type = "button"; box.append(save);
     save.addEventListener("click", async () => { if (state.busy) return; state.busy = true; save.disabled = true; try { await api.call("hr.save_permissions", { employee_id: record.employee_id, permissions: checks.filter((item) => item.checked).map((item) => ({ permission: item.value })) }); const reread = await api.call("hr.list_permissions", { employee_id: record.employee_id }); api.message(`Đã lưu ${reread.length} quyền.`, "success"); } catch (error) { api.message(error.message, "danger"); } finally { state.busy = false; save.disabled = false; } });
@@ -110,12 +111,13 @@ function renderCatalog() {
   render($("#product-list"), [["Mã", (r) => r.product_id], ["Tên", (r) => r.name], ["Kích cỡ", (r) => r.size], ["Loại", (r) => labels[r.type]], ["Giá", (r) => api.money(r.price)], ["Trạng thái", (r) => labels[r.status]]], state.products.filter((r) => (!status || r.status === status) && (!type || r.type === type) && `${r.product_id} ${r.name}`.toLowerCase().includes(term)), [["Xem", (r) => showRecipe(r.product_id)], ["Sửa", (r) => openEditor("product", r)]]);
   render($("#ingredient-list"), [["Mã", (r) => r.ingredient_id], ["Tên", (r) => r.name], ["Đơn vị", (r) => r.unit], ["Bảo quản", (r) => r.storage || "—"], ["Trạng thái", (r) => labels[r.status]]], state.ingredients, [["Sửa", (r) => openEditor("ingredient", r)]]);
 }
-async function showRecipe(id) { const serial = ++state.serial; $("#recipe-product").value = id; document.querySelector('[data-tab="recipes"]').click(); try { const rows = await api.call("inventory.product_detail", { product_id: id }); if (serial !== state.serial) return; state.selected = { product_id: id, lines: rows.filter((r) => r.ingredient_id).map((r) => ({ ingredient_id: r.ingredient_id, quantity: r.quantity })) }; render($("#recipe-list"), [["Nguyên liệu", (r) => state.ingredients.find((i) => i.ingredient_id === r.ingredient_id)?.name || r.ingredient_id], ["Định lượng", (r) => r.quantity], ["Đơn vị", (r) => r.unit]], rows.filter((r) => r.ingredient_id)); } catch (error) { api.message(error.message, "danger"); } }
-document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => { document.querySelectorAll("[data-tab]").forEach((item) => item.classList.toggle("active", item === button)); document.querySelectorAll(".management-section").forEach((section) => section.classList.toggle("d-none", section.id !== button.dataset.tab)); }));
+async function showRecipe(id) { state.selected = null; $("#edit-recipe").disabled = true; $("#recipe-product").value = id; document.querySelector('[data-tab="recipes"]').click(); const serial = ++state.serial; $("#recipe-list").replaceChildren(element("p", id ? "Đang tải công thức…" : "Chọn sản phẩm để xem công thức.", "text-muted p-3")); if (!id) return; try { const rows = await api.call("inventory.product_detail", { product_id: id }); if (serial !== state.serial || $("#recipe-product").value !== id) return; state.selected = { product_id: id, lines: rows.filter((r) => r.ingredient_id).map((r) => ({ ingredient_id: r.ingredient_id, quantity: r.quantity })) }; $("#edit-recipe").disabled = false; render($("#recipe-list"), [["Nguyên liệu", (r) => state.ingredients.find((i) => i.ingredient_id === r.ingredient_id)?.name || r.ingredient_id], ["Định lượng", (r) => r.quantity], ["Đơn vị", (r) => r.unit]], rows.filter((r) => r.ingredient_id)); } catch (error) { if (serial === state.serial) { $("#recipe-list").replaceChildren(element("p", "Không tải được công thức.", "text-danger p-3")); api.message(error.message, "danger"); } } }
+document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => { if (!button.classList.contains("active")) { state.serial++; state.editorSerial++; } document.querySelectorAll("[data-tab]").forEach((item) => item.classList.toggle("active", item === button)); document.querySelectorAll(".management-section").forEach((section) => section.classList.toggle("d-none", section.id !== button.dataset.tab)); }));
 document.querySelectorAll("[data-new]").forEach((button) => button.addEventListener("click", () => openEditor(button.dataset.new)));
 document.querySelectorAll(".filters input, .filters select").forEach((field) => field.addEventListener("input", () => isHr ? renderHr() : renderCatalog()));
-$("#close-editor").addEventListener("click", () => $("#editor").classList.add("d-none"));
+$("#close-editor").addEventListener("click", () => { state.editorSerial++; $("#editor").classList.add("d-none"); });
 $("#management-form").addEventListener("submit", submit);
 if (isHr) $("#refresh-tree").addEventListener("click", () => loadTree());
-else { $("#recipe-product").addEventListener("change", (event) => { if (event.target.value) showRecipe(event.target.value); }); $("#edit-recipe").addEventListener("click", () => { if (state.selected) openEditor("recipe", state.selected); }); }
-api.checkReady().then((ready) => { if (ready) load().catch((error) => api.message(error.message, "danger")); });
+else { $("#edit-recipe").disabled = true; $("#recipe-product").addEventListener("change", (event) => showRecipe(event.target.value)); $("#edit-recipe").addEventListener("click", () => { if (state.selected) openEditor("recipe", state.selected); }); }
+document.querySelectorAll("[data-new], #management-form [type=submit]").forEach((button) => { button.disabled = true; });
+api.checkReady().then((ready) => { document.querySelectorAll("[data-new], #management-form [type=submit]").forEach((button) => { button.disabled = !ready; }); if (ready) load().catch((error) => api.message(error.message, "danger")); });

@@ -8,6 +8,10 @@ Trạng thái checkpoint hiện tại: **M3_BACKEND_READY**, không phải `PROJ
 
 Trang `/employees` và `/products` đã có form nghiệp vụ, layout chung và helper API. Route/template tests cùng backend suite đã chạy; thao tác browser với dữ liệu thật vẫn cần nghiệm thu trước khi gắn nhãn `M4A_FRONTEND_CATALOG_HR_READY`. Không thay đổi backend, Registry, migration hoặc SQL.
 
+Checkpoint sửa finding: khóa gốc phân công được giữ trong payload, selection công thức bị xóa khi đổi/bỏ sản phẩm, công thức được đọc lại sau lưu, mutation bị khóa khi chưa ready, hồ sơ nhân viên hiển thị đầy đủ và lỗi SQL được hiển thị theo thông điệp API. Browser automation báo `browser access host is unavailable`; 16 operation dưới đây vẫn **NOT_RUN trên browser**. Test route và backend không thay thế nghiệm thu giao diện.
+
+Checklist nghiệm thu thủ công trên PostgreSQL 17 thử nghiệm sau migration 001–004: mở `/employees`, tạo chi nhánh kèm manager rồi sửa; tạo/sửa/xem nhân viên, cấp và thu hồi SELL/NHAP_HANG, xem cây; tạo/sửa/lọc ca và kiểm khóa employee_id/assignment_no. Mở `/products`, tạo/sửa/lọc đồ uống và topping, tạo/sửa nguyên liệu, lưu và đọc lại công thức nhiều dòng; đổi nhanh sản phẩm trong khi tải. Thử input sai, lỗi nghiệp vụ, gửi lặp, nullable/partial update và decimal. Cuối cùng kiểm Preview Mode, database unavailable, console JavaScript, `/sql-status` và các route cũ. Với mỗi thao tác, đọc lại dữ liệu qua UI và PostgreSQL trước khi đánh dấu PASS.
+
 | Operation | Trang / control | Kịch bản cần xác minh trên browser |
 |---|---|---|
 | hr.list_branches | employees / danh sách chi nhánh | Tải, lọc, tìm kiếm |
