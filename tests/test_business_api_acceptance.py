@@ -388,11 +388,13 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
     admin_url = make_conninfo(**admin_values)
     empty_name = "ready_empty_" + uuid4().hex
     foundation_name = "ready_foundation_" + uuid4().hex
+    pre005_name = "ready_pre005_" + uuid4().hex
     business_name = "ready_business_" + uuid4().hex
     foundation_url = database_url_for(database_url, foundation_name)
+    pre005_url = database_url_for(database_url, pre005_name)
     business_url = database_url_for(database_url, business_name)
     with psycopg.connect(admin_url, autocommit=True) as admin:
-        for name in (empty_name, foundation_name, business_name):
+        for name in (empty_name, foundation_name, pre005_name, business_name):
             admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         try:
             foundation_dir = tmp_path / "foundation"
@@ -401,6 +403,12 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
                 source = next(MIGRATIONS.glob(f"{number:03d}_*.sql"))
                 shutil.copyfile(source, foundation_dir / source.name)
             run_migrations(foundation_url, foundation_dir)
+            pre005_dir = tmp_path / "pre005"
+            pre005_dir.mkdir()
+            for number in range(1, 5):
+                source = next(MIGRATIONS.glob(f"{number:03d}_*.sql"))
+                shutil.copyfile(source, pre005_dir / source.name)
+            run_migrations(pre005_url, pre005_dir)
             run_migrations(business_url)
 
             client = TestClient(app)
@@ -414,12 +422,18 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
             monkeypatch.setattr(connection, "settings", foundation_settings)
             monkeypatch.setattr(api_system, "settings", foundation_settings)
             foundation_ready = client.get("/ready")
+            pre005_settings = replace(app_settings, database_url=pre005_url, app_mode="database")
+            monkeypatch.setattr(connection, "settings", pre005_settings)
+            monkeypatch.setattr(api_system, "settings", pre005_settings)
+            pre005_ready = client.get("/ready")
             business_settings = replace(app_settings, database_url=business_url, app_mode="database")
             monkeypatch.setattr(connection, "settings", business_settings)
             monkeypatch.setattr(api_system, "settings", business_settings)
             business_ready = client.get("/ready")
             assert foundation_ready.status_code == 503
             assert foundation_ready.json()["detail"]["code"] == "BUSINESS_SCHEMA_INCOMPLETE"
+            assert pre005_ready.status_code == 503
+            assert pre005_ready.json()["detail"]["code"] == "BUSINESS_SCHEMA_INCOMPLETE"
             assert business_ready.status_code == 200
             assert business_ready.json() == {"status": "ready", "database": "connected", "business_table_count": 13}
 
@@ -431,7 +445,7 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
             monkeypatch.setattr(api_system, "settings", preview)
             assert client.get("/ready").json() == {"status": "preview", "database": "not_used"}
         finally:
-            for name in (empty_name, foundation_name, business_name):
+            for name in (empty_name, foundation_name, pre005_name, business_name):
                 admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
@@ -443,6 +457,11 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
         "ALTER TABLE dong_don DISABLE TRIGGER trg_inventory_require_recipe",
         "DROP SEQUENCE seq_sales_order_id",
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='004_install_business_objects.sql'",
+        "UPDATE schema_migrations SET checksum='invalid' WHERE name='005_nonempty_identifiers.sql'",
+        "DELETE FROM schema_migrations WHERE name='005_nonempty_identifiers.sql'",
+        "ALTER TABLE nguyen_lieu DROP CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty",
+        "ALTER TABLE nguyen_lieu DROP CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty; "
+        "ALTER TABLE nguyen_lieu ADD CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty CHECK (true)",
     ],
 )
 def test_readiness_rejects_incomplete_business_schema(acceptance, mutation):

@@ -4,7 +4,7 @@
 
 > M3B: 38 operation runtime đã `IMPLEMENTED`. Mọi PostgreSQL `numeric`/`decimal` trong response nghiệp vụ, kể cả JSON/JSONB lồng nhau, là JSON string chính xác; integer, boolean, null, mã và ngày giờ giữ nguyên kiểu/quy ước.
 
-`/ready` chỉ sẵn sàng khi đủ 13 bảng, history/checksum migration 004 và 43 object đúng schema, loại, chữ ký và trạng thái trigger.
+`/ready` chỉ sẵn sàng khi đủ 13 bảng, history/checksum migration 004–005, 43 object nghiệp vụ và 8 CHECK B01 đúng bảng, biểu thức, trạng thái validated trong schema đích.
 
 ## Quy ước chung
 
@@ -40,7 +40,7 @@
 
 Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. Cột tiền lưu trữ `numeric(14,2)` có giới hạn 999999999999.99; `discount_value` phải nằm trong miền cột trước khi ghi. Tổng tiền suy diễn (tiền hàng/giảm thực tế/phải trả) dùng `numeric` không giới hạn precision để tổng nhiều dòng hợp lệ không bị tràn chỉ vì tổng vượt precision của một cột đơn giá. Tham số Registry kiểu `integer` được API giới hạn trong miền PostgreSQL int4 trước khi gọi Executor. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
 
-PK/UNIQUE hiện chưa cấm mã `''` hoặc toàn whitespace khi ghi SQL trực tiếp (B01). Đề xuất CHECK ở migration bổ sung đang chờ leader duyệt; không coi đây là ràng buộc đã triển khai. Phần trăm giảm giá (B08) hiện tính `round(merchandise_amount * discount_value / 100, 2)` trong `fn_calculate_order_totals`: làm tròn đến hai chữ số thập phân, khác cách làm tròn đến đồng trong báo cáo gốc. Giữ thuật toán SQL hiện tại; đề xuất leader thống nhất nội dung báo cáo theo quy tắc hai chữ số.
+Migration 005 đã thêm CHECK B01: mã gốc và mã quyền phải có ít nhất một ký tự không phải whitespace, kể cả khi ghi SQL trực tiếp. Không có quy tắc tiền tố/định dạng mới. Phần trăm giảm giá (B08) tính `round(merchandise_amount * discount_value / 100, 2)` trong `fn_calculate_order_totals`: tiền giảm được làm tròn đến **hai chữ số thập phân** theo quyết định đã duyệt; thuật toán không đổi.
 
 ## Sales - Hoàng Hoài Nam
 
@@ -134,6 +134,8 @@ Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nh
 ### Quy ước migration
 
 Migration `004_install_business_objects.sql` cài HR & Analytics → Inventory → Sales trong một transaction do runner quản lý. Preflight từ chối object trùng tên trong schema đích và mọi dòng bán lịch sử thiếu công thức. Sau cài đặt, migration khởi tạo `seq_sales_order_id` và `seq_inventory_receipt` từ hậu tố hợp lệ lớn nhất cộng một bằng `ALTER SEQUENCE ... RESTART WITH`, rồi smoke-test toàn bộ object và ba hàm dùng chung mà không ghi dữ liệu. Không sửa migration đã áp dụng.
+
+Migration `005_nonempty_identifiers.sql` khóa tám bảng liên quan, kiểm tra mã hiện hữu không rỗng/toàn whitespace rồi thêm tám CHECK trong transaction của runner. Nếu có mã vi phạm, không tạo constraint hoặc history 005; dữ liệu cũ giữ nguyên. Readiness yêu cầu checksum 005 và đúng tám constraint đã được validate.
 
 Triển khai database thật yêu cầu backup đã kiểm tra và cửa sổ bảo trì không có tiến trình nghiệp vụ ghi dữ liệu. Preflight bị chặn phải được xử lý ngoài migration theo quyết định riêng; không DROP object, sửa dữ liệu lịch sử hoặc bỏ qua kiểm tra để ép migration chạy.
 

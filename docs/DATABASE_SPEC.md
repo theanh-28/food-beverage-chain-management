@@ -28,7 +28,7 @@ Tiền dùng `numeric(14,2)`; định lượng/ngưỡng dùng `numeric(14,3)`; 
 
 ## Đối chiếu B01, R12 và R14
 
-PK/UNIQUE bảo đảm mã duy nhất nhưng hiện chưa cấm mã rỗng/toàn whitespace khi ghi SQL trực tiếp. Các mã gốc cần CHECK ở migration bổ sung sau khi leader duyệt được liệt kê trong `BUSINESS_RULES.md`; migration 001–004 giữ nguyên. Các cột FK phụ thuộc mã gốc nên không cần lặp CHECK trên từng FK. Danh mục sản phẩm có thể được tạo trước công thức; trigger `trg_inventory_require_recipe` trên `dong_don` chặn sử dụng sản phẩm chưa có công thức.
+PK/UNIQUE bảo đảm mã duy nhất. Migration `005_nonempty_identifiers.sql` bổ sung 8 CHECK cho mã gốc và mã quyền, cấm mã rỗng/toàn whitespace; migration 001–004 giữ nguyên. Các cột FK phụ thuộc mã gốc nên không cần lặp CHECK trên từng FK. Danh mục sản phẩm có thể được tạo trước công thức; trigger `trg_inventory_require_recipe` trên `dong_don` chặn sử dụng sản phẩm chưa có công thức.
 
 Thành tiền từng dòng nhập bằng `so_luong_nhap * don_gia_nhap`; tổng giá trị phiếu là tổng các thành tiền. Ví dụ đọc phiếu `PN1` (thay mã khi chạy thực tế), dùng `numeric` suy diễn không ép lại `numeric(14,2)`:
 

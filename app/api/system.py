@@ -18,6 +18,12 @@ BUSINESS_TABLES = {
 }
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION_004 = ROOT / "database/migrations/004_install_business_objects.sql"
+MIGRATION_005 = ROOT / "database/migrations/005_nonempty_identifiers.sql"
+NONEMPTY_IDENTIFIERS = {
+    "chi_nhanh": "ma_cn", "nhan_vien": "ma_nv", "nha_cung_cap": "ma_ncc",
+    "nguyen_lieu": "ma_nl", "san_pham": "ma_sp", "phieu_nhap": "so_phieu",
+    "don_hang": "ma_don", "nhan_vien_quyen": "quyen_thao_tac",
+}
 BUSINESS_FUNCTIONS = {
     "fn_check_employee_permission(text, text, text, timestamp with time zone)",
     "fn_hr_validate_object(jsonb, text[], text[], text[])", "fn_hr_save_employee(jsonb)",
@@ -63,12 +69,12 @@ def ready() -> dict[str, str | int]:
         missing = BUSINESS_TABLES - {row["table_name"] for row in rows}
         if missing:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
-        migration = executor.execute_technical(
-            "SELECT checksum FROM schema_migrations WHERE name = %s", (MIGRATION_004.name,)
-        )
-        expected_checksum = sha256(MIGRATION_004.read_bytes()).hexdigest()
-        if len(migration) != 1 or migration[0]["checksum"] != expected_checksum:
-            raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Migration nghiệp vụ chưa sẵn sàng."})
+        for path in (MIGRATION_004, MIGRATION_005):
+            migration = executor.execute_technical(
+                "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)
+            )
+            if len(migration) != 1 or migration[0]["checksum"] != sha256(path.read_bytes()).hexdigest():
+                raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Migration nghiệp vụ chưa sẵn sàng."})
         functions = executor.execute_technical(
             "SELECT p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS identity "
             "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=current_schema()"
@@ -86,11 +92,25 @@ def ready() -> dict[str, str | int]:
             "JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace "
             "WHERE n.nspname=current_schema() AND NOT t.tgisinternal"
         )
+        constraints = executor.execute_technical(
+            "SELECT t.relname AS table_name, c.conname, pg_get_expr(c.conbin,c.conrelid) AS expression "
+            "FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid "
+            "JOIN pg_namespace n ON n.oid=t.relnamespace "
+            "WHERE n.nspname=current_schema() AND c.contype='c' AND c.convalidated"
+        )
+        whitespace_pattern = "[^[:space:]\u0085\u00a0\u2007\u202f]"
+        expected_constraints = {
+            (table, f"ck_{table}_{column}_nonempty", f"(({column})::text ~ '{whitespace_pattern}'::text)")
+            for table, column in NONEMPTY_IDENTIFIERS.items()
+        }
         complete = (
             BUSINESS_FUNCTIONS <= {row["identity"] for row in functions}
             and BUSINESS_VIEWS <= {row["name"] for row in views}
             and BUSINESS_SEQUENCES <= {row["name"] for row in sequences}
             and any(row == {"tgname": "trg_inventory_require_recipe", "relname": "dong_don", "tgenabled": "O"} for row in triggers)
+            and expected_constraints <= {
+                (row["table_name"], row["conname"], row["expression"]) for row in constraints
+            }
         )
         if not complete:
             raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Database thiếu object nghiệp vụ bắt buộc."})

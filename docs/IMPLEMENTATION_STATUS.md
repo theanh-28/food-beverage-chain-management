@@ -1,8 +1,16 @@
 # Trạng thái triển khai
 
-Trạng thái hiện tại: **MVP sẵn sàng để leader nghiệm thu thực tế**, chưa phải `PROJECT_COMPLETED`.
+Trạng thái hiện tại: **DATABASE_MVP_FROZEN** cho baseline CSDL đồ án; chưa phải `PROJECT_COMPLETED`. Database demo/chính chưa được nâng cấp trong checkpoint này; browser verification vẫn **DEFERRED**.
 
-## Checkpoint chốt CSDL cho báo cáo (03/12/2026)
+## Checkpoint migration 005 và B08
+
+- Leader đã duyệt `005_nonempty_identifiers.sql`: preflight dưới khóa bảng, từ chối dữ liệu vi phạm, thêm 8 CHECK cho mã gốc/mã quyền; không tự sửa dữ liệu, không đổi 001–004, không thêm quy tắc tiền tố. `/ready` kiểm tra history/checksum 004–005, 43 object và đúng 8 CHECK đã validate.
+- B08 được thống nhất theo SQL hiện tại: giảm giá phần trăm làm tròn đến **hai chữ số thập phân**. R1–R15/B01–B13 được đối chiếu trong `BUSINESS_RULES.md`.
+- Rehearsal PostgreSQL 17 cách ly: cài mới 001–005, nâng cấp 001–004 có dữ liệu hợp lệ, từ chối dữ liệu cũ rỗng/whitespace và rollback, từ chối INSERT mã rỗng, dấu cách, tab/xuống dòng và Unicode whitespace, readiness từ chối thiếu/sai 005 hoặc CHECK; focused suite PASS. Seed tiếng Việt sau 005 thành công và chạy lại không tạo trùng.
+- Migration 005 SHA-256: `853ef06faaa69952b14cbdb0128b057c34dd8e3a20c806fb30c4cf6cb59cddc6`.
+- Vòng cuối trên PostgreSQL 17 cách ly: **100 passed, 1 warning**, không skip (tăng 15 test tập trung so với baseline 85); Ruff và `git diff --check` PASS. Checksum 001–004 không đổi. Không kiểm thử frontend/browser tại checkpoint này.
+
+## Checkpoint khảo sát B01/B08 trước phê duyệt (03/12/2026, lịch sử)
 
 - 13 bảng foundation, migration 001–004, 43 object nghiệp vụ và 38 operation runtime giữ nguyên. Bảng đối chiếu R1–R15/B01–B13 với bảng, constraint, function, trigger và test nằm ở `BUSINESS_RULES.md`.
 - B01 là khoảng trống đã xác minh: trên PostgreSQL 17 cách ly, INSERT `nguyen_lieu.ma_nl=''` và `'   '` đều thành công trong transaction thử nghiệm rồi ROLLBACK. PK/UNIQUE chỉ bảo đảm duy nhất. Đề xuất CHECK tối thiểu trong migration mới và preflight dữ liệu hiện có; **chờ leader duyệt**, chưa tạo migration hoặc sửa schema.
@@ -226,6 +234,6 @@ Danh sách dưới đây ghi lại rủi ro **trước khi có migration 004**; 
 ## Việc còn lại trước nghiệm thu và triển khai database chính
 
 - Nghiệm thu giao diện trực tiếp bởi leader vẫn DEFERRED; frontend đã có control cho 38 operation.
-- Leader quyết định phương án B01 (migration CHECK tối thiểu và dữ liệu cũ) và thống nhất câu chữ B08 trong báo cáo.
+- B01 và B08 đã được leader duyệt và triển khai/document hóa ở checkpoint migration 005; bản sao database triển khai phải qua preflight trước khi áp dụng.
 - Thực hiện backup/rehearsal trên bản sao dữ liệu triển khai và xử lý mọi preflight blocker qua phê duyệt riêng trước khi chạy database thật.
-- Database chính chưa được áp dụng migration 004; checkpoint này chỉ xác nhận backend và Docker runtime cách ly.
+- Database chính chưa được áp dụng migration 004–005; checkpoint này chỉ xác nhận trên môi trường PostgreSQL cách ly.

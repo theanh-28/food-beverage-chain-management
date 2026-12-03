@@ -12,6 +12,7 @@ from psycopg.conninfo import make_conninfo
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = ROOT / "database/migrations"
 MIGRATION_004 = MIGRATIONS / "004_install_business_objects.sql"
+MIGRATION_005 = MIGRATIONS / "005_nonempty_identifiers.sql"
 
 MIGRATE_SPEC = importlib.util.spec_from_file_location("migration_runner", ROOT / "scripts/migrate.py")
 assert MIGRATE_SPEC is not None and MIGRATE_SPEC.loader is not None
@@ -190,8 +191,10 @@ def test_e01_fresh_installation(isolated_database):
         assert [row[0] for row in history] == [
             "001_create_tables.sql", "002_base_constraints.sql",
             "003_review_schema_alignment.sql", "004_install_business_objects.sql",
+            "005_nonempty_identifiers.sql",
         ]
-        assert history[-1][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
+        assert history[-2][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
+        assert history[-1][1] == sha256(MIGRATION_005.read_bytes()).hexdigest()
         for sequence in sorted(SEQUENCES):
             assert conn.execute(
                 sql.SQL("SELECT last_value,is_called FROM {}").format(sql.Identifier(sequence))
@@ -207,7 +210,7 @@ def test_e02_upgrade_foundation(isolated_database, tmp_path):
     run_migrations(url)
     with psycopg.connect(url) as conn:
         assert conn.execute("SELECT ten_nl FROM nguyen_lieu WHERE ma_nl='KEEP'").fetchone() == ("Keep",)
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (4,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (5,)
         assert_business_objects(conn, present=True)
 
 
@@ -393,3 +396,72 @@ def test_e08_exhausted_sequence_is_rejected_without_overflow(
             (value,),
         ).fetchone() == (1,)
         assert_business_objects(conn, present=False)
+
+
+IDENTIFIERS = {
+    "chi_nhanh": "ma_cn", "nhan_vien": "ma_nv", "nha_cung_cap": "ma_ncc",
+    "nguyen_lieu": "ma_nl", "san_pham": "ma_sp", "phieu_nhap": "so_phieu",
+    "don_hang": "ma_don", "nhan_vien_quyen": "quyen_thao_tac",
+}
+
+
+def test_005_upgrade_preserves_data_and_installs_all_checks(isolated_database, tmp_path):
+    url, _ = isolated_database
+    run_migrations(url, migration_subset(tmp_path, include_004=True))
+    with psycopg.connect(url) as conn:
+        seed_catalog(conn)
+        seed_permissions(conn)
+    run_migrations(url)
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT count(*) FROM nguyen_lieu WHERE ma_nl='NL1'").fetchone() == (1,)
+        checks = dict(conn.execute(
+            """SELECT t.relname, c.conname FROM pg_constraint c
+               JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+               WHERE n.nspname=current_schema() AND c.contype='c' AND c.convalidated
+                 AND c.conname LIKE 'ck_%_nonempty'"""
+        ))
+        assert checks == {
+            table: f"ck_{table}_{column}_nonempty" for table, column in IDENTIFIERS.items()
+        }
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (5,)
+
+
+@pytest.mark.parametrize("value", ["", "   ", "\t\n", "\u0085", "\u00a0", "\u2007", "\u202f"])
+def test_005_rejects_empty_and_whitespace_identifiers(isolated_database, value):
+    url, _ = isolated_database
+    run_migrations(url)
+    with psycopg.connect(url) as conn:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                """INSERT INTO nguyen_lieu(ma_nl,ten_nl,don_vi_tinh,trang_thai_nl)
+                   VALUES (%s,'Probe','g','DANG_DUNG')""", (value,)
+            )
+
+
+def test_005_rejects_blank_permission_code(isolated_database):
+    url, _ = isolated_database
+    run_migrations(url)
+    with psycopg.connect(url) as conn:
+        seed_catalog(conn)
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute("INSERT INTO nhan_vien_quyen VALUES ('NV1', '  ')")
+
+
+@pytest.mark.parametrize("invalid_code", ["  ", "\u00a0"])
+def test_005_rejects_invalid_existing_data_without_partial_install(isolated_database, tmp_path, invalid_code):
+    url, _ = isolated_database
+    run_migrations(url, migration_subset(tmp_path, include_004=True))
+    with psycopg.connect(url) as conn:
+        conn.execute("INSERT INTO nguyen_lieu VALUES (%s,'Legacy','g',NULL,'DANG_DUNG')", (invalid_code,))
+    with pytest.raises(psycopg.errors.RaiseException, match="B01: nguyen_lieu.ma_nl has 1"):
+        run_migrations(url)
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT count(*) FROM nguyen_lieu WHERE ma_nl=%s", (invalid_code,)).fetchone() == (1,)
+        assert conn.execute(
+            "SELECT count(*) FROM schema_migrations WHERE name=%s", (MIGRATION_005.name,)
+        ).fetchone() == (0,)
+        assert conn.execute(
+            """SELECT count(*) FROM pg_constraint c
+               JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
+               WHERE n.nspname=current_schema() AND c.conname LIKE 'ck_%_nonempty'"""
+        ).fetchone() == (0,)

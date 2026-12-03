@@ -1,6 +1,6 @@
 # Yêu cầu và quy tắc nghiệp vụ
 
-Nguồn yêu cầu là `nhom_11.pdf`. Foundation thực thi PK/FK/UNIQUE/NOT NULL/CHECK một dòng, FK vòng deferred, FK ghép topping, miền số/trạng thái và tính duy nhất số phục vụ. SQL nghiệp vụ đã cài qua migration 004; 38 operation đã `IMPLEMENTED`. B01 còn thiếu ràng buộc ở tầng bảng và cần leader duyệt migration bổ sung.
+Nguồn yêu cầu là `nhom_11.pdf`. Foundation thực thi PK/FK/UNIQUE/NOT NULL/CHECK một dòng, FK vòng deferred, FK ghép topping, miền số/trạng thái và tính duy nhất số phục vụ. SQL nghiệp vụ đã cài qua migration 004; 38 operation đã `IMPLEMENTED`. Migration 005 bổ sung CHECK B01 theo quyết định cuối của leader.
 
 | Nhóm | Yêu cầu | Trạng thái foundation / module |
 |---|---|---|
@@ -12,7 +12,7 @@ Nguồn yêu cầu là `nhom_11.pdf`. Foundation thực thi PK/FK/UNIQUE/NOT NUL
 
 ## B01-B13
 
-- **B01:** mã định danh duy nhất; PK/UNIQUE foundation đã có nhưng chưa cấm mã `''` hoặc toàn whitespace ở tầng bảng.
+- **B01:** mã định danh duy nhất; PK/UNIQUE foundation và CHECK chống mã `''` hoặc toàn whitespace từ migration 005.
 - **B02:** quyền, phân công, branch đúng thời điểm cho bán/nhập - HR cung cấp, Sales/Inventory gọi.
 - **B03:** không tự quản lý/chu trình - HR.
 - **B04:** giờ ca hợp lệ, không chồng - CHECK cơ bản đã có, HR kiểm tra overlap.
@@ -43,14 +43,14 @@ Tên test là bằng chứng cho phạm vi được kiểm tra, không thay th�
 | R13 Nhà cung cấp | `nha_cung_cap`, `ck_ncc_status`, `fn_inventory_save_supplier` | `test_catalog`, `test_receipts_and_stock` |
 | R14 Phiếu nhập | `phieu_nhap`, `chi_tiet_nhap` PK `(so_phieu,ma_nl)`, `fn_inventory_create_receipt` | `test_receipts_and_stock`, `test_input_limits_and_receipt_rollback` |
 | R15 Tồn, cảnh báo, báo cáo | `ton` lưu ngưỡng; `fn_calculate_inventory`, `inventory.low_stock`, `analytics.dashboard/revenue/top_products` | `test_inventory_sales_hr_end_to_end`, `test_all_38_business_operations_through_real_backend` |
-| B01 Mã không rỗng, duy nhất | PK/UNIQUE trên mã; **thiếu CHECK chống mã rỗng/whitespace tại bảng** | Probe CSDL cách ly ở checkpoint chốt; cần migration được duyệt |
+| B01 Mã không rỗng, duy nhất | PK/UNIQUE và 8 CHECK `ck_*_nonempty` trên mã gốc/mã quyền | `test_005_upgrade_preserves_data_and_installs_all_checks`, `test_005_rejects_empty_and_whitespace_identifiers` |
 | B02 Quyền/ca đúng thời điểm | `nhan_vien_quyen`, `phan_cong`, `fn_check_employee_permission` được Sales/Inventory gọi | `test_inventory_receiving_permission_at_assigned_branch_and_shift` |
 | B03 Không tự quản lý/chu trình | `ck_khong_tu_quan_ly`, `fk_nv_cap_tren`, `fn_hr_save_employee` | `test_manager_and_partial_updates` |
 | B04 Giờ ca, không chồng | `ck_gio_phan_cong`, `fn_hr_save_assignment` | `test_assignment_and_permission`, `test_concurrent_assignments` |
 | B05 Miền số | CHECK và `numeric(14,2)/(14,3)` ở foundation; validators SQL module | `test_numeric_check_rejects_negative_price`, `test_input_limits_and_receipt_rollback`, `test_invalid_hr_payload_preserves_saved_data` |
 | B06 Món chính/topping | `dong_don` FK ghép, `fn_sales_add_line`, `fn_sales_confirm_order` | `test_sales_validation_rules_and_price_snapshot` |
 | B07 Giá chốt, tiêu hao | `dong_don.don_gia_chot`, `fn_calculate_order_totals`, `fn_calculate_inventory` | `test_history_and_configured_threshold`, `test_inventory_sales_hr_end_to_end` |
-| B08 Giảm giá | `fn_calculate_order_totals`: phần trăm dùng `round(tiền_hàng × tỷ_lệ / 100, 2)` | `test_sales_happy_path_and_order_totals`; khác báo cáo gốc |
+| B08 Giảm giá | `fn_calculate_order_totals`: phần trăm dùng `round(tiền_hàng × tỷ_lệ / 100, 2)` | `test_sales_happy_path_and_order_totals`; quy tắc báo cáo đã thống nhất |
 | B09 Khách giao hàng | `fn_sales_create_draft`, `fn_sales_update_order` | `test_sales_validation_rules_and_price_snapshot` |
 | B10 Thanh toán/trạng thái | `fn_sales_pay_order`, `fn_sales_change_status` | `test_sales_payment_method_contract`, `test_sales_cancellation_policy` |
 | B11 Bảo toàn sau thanh toán | Khóa dòng `don_hang`, các hàm mutation Sales | `test_sales_payment_lock_with_two_connections`, `test_sales_validation_rules_and_price_snapshot` |
@@ -59,7 +59,7 @@ Tên test là bằng chứng cho phạm vi được kiểm tra, không thay th�
 
 ## Điểm cần thống nhất cho báo cáo
 
-- **B01 — chờ duyệt migration:** PK/UNIQUE không cấm `''` hoặc mã toàn whitespace. Đề xuất migration nhỏ, sau preflight dữ liệu hiện có, thêm CHECK có tên cho mã gốc `chi_nhanh.ma_cn`, `nhan_vien.ma_nv`, `nha_cung_cap.ma_ncc`, `nguyen_lieu.ma_nl`, `san_pham.ma_sp`, `phieu_nhap.so_phieu`, `don_hang.ma_don` và mã quyền `nhan_vien_quyen.quyen_thao_tac`, yêu cầu ít nhất một ký tự không thuộc `[[:space:]]`. FK ở bảng con tiếp tục bảo vệ tham chiếu. Không sửa 001–004; chỉ tạo migration mới sau khi leader duyệt phạm vi và cách xử lý dữ liệu vi phạm có sẵn.
-- **B08 — đề xuất chỉnh báo cáo, không đổi SQL:** SQL hiện làm tròn giảm giá phần trăm đến **hai chữ số thập phân** (`round(..., 2)`), trong khi báo cáo gốc ghi làm tròn đến đồng. Đề xuất báo cáo mô tả đúng quy tắc hai chữ số theo tiền `numeric(14,2)`. Quyết định thống nhất nội dung báo cáo thuộc leader.
+- **B01 — đã duyệt và triển khai:** migration `005_nonempty_identifiers.sql` kiểm tra dữ liệu cũ rồi thêm CHECK có tên cho mã gốc `chi_nhanh.ma_cn`, `nhan_vien.ma_nv`, `nha_cung_cap.ma_ncc`, `nguyen_lieu.ma_nl`, `san_pham.ma_sp`, `phieu_nhap.so_phieu`, `don_hang.ma_don` và mã quyền `nhan_vien_quyen.quyen_thao_tac`. Mỗi mã phải có ít nhất một ký tự không phải whitespace; biểu thức gồm lớp `[[:space:]]` và các mã Unicode U+0085, U+00A0, U+2007, U+202F mà locale PostgreSQL thử nghiệm không nhận vào lớp này. Dữ liệu vi phạm làm migration dừng và rollback, không tự sửa. FK ở bảng con tiếp tục bảo vệ tham chiếu. Không áp đặt tiền tố hay định dạng mới.
+- **B08 — đã thống nhất:** tiền giảm phần trăm làm tròn đến **hai chữ số thập phân** (`round(..., 2)`) theo SQL hiện tại. Ví dụ `14.20 × 5.25%` cho `0.75`. Báo cáo môn học dùng cách diễn đạt này; không đổi thuật toán.
 - **R12:** Có thể tạo bản ghi danh mục `san_pham` trước công thức. `trg_inventory_require_recipe` từ chối INSERT/đổi `ma_sp` vào `dong_don` nếu sản phẩm chưa có ít nhất một dòng `cong_thuc`. Công thức được thay nguyên tử trước lần bán đầu; đã có dòng bán thì không thay công thức cũ.
 - **R14:** Thành tiền và tổng phiếu là giá trị suy diễn, không có cột lưu. Truy vấn minh họa ở `DATABASE_SPEC.md`.
