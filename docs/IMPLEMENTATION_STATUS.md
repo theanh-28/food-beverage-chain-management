@@ -4,6 +4,29 @@ Trạng thái checkpoint hiện tại: **M3_BACKEND_READY**, không phải `PROJ
 
 > Trạng thái hiện tại: **M3_BACKEND_READY**, không phải `PROJECT_COMPLETED`. 38 operation đã `IMPLEMENTED`; M4 và nâng cấp database chính chưa thực hiện.
 
+## M4A đang triển khai
+
+Trang `/employees` và `/products` đã có form nghiệp vụ, layout chung và helper API. Route/template tests cùng backend suite đã chạy; thao tác browser với dữ liệu thật vẫn cần nghiệm thu trước khi gắn nhãn `M4A_FRONTEND_CATALOG_HR_READY`. Không thay đổi backend, Registry, migration hoặc SQL.
+
+| Operation | Trang / control | Kịch bản cần xác minh trên browser |
+|---|---|---|
+| hr.list_branches | employees / danh sách chi nhánh | Tải, lọc, tìm kiếm |
+| hr.save_branch | employees / form chi nhánh | Tạo cùng manager, đổi manager |
+| hr.list_employees | employees / danh sách nhân viên | Lọc chi nhánh, tìm kiếm |
+| hr.employee_detail | employees / Chi tiết | Đọc hồ sơ và cấp trên |
+| hr.save_employee | employees / form nhân viên | Tạo, cập nhật từng phần |
+| hr.management_tree | employees / Cây quản lý | Depth và path |
+| hr.list_permissions | employees / Chi tiết | Đọc tập quyền |
+| hr.save_permissions | employees / Lưu quyền | Thay toàn bộ tập quyền |
+| hr.list_assignments | employees / Phân công | Lọc ngày, chi nhánh, nhân viên |
+| hr.save_assignment | employees / form phân công | Tạo, cập nhật ca |
+| inventory.list_products | products / danh sách sản phẩm | Lọc trạng thái, loại, tên |
+| inventory.save_product | products / form sản phẩm | Tạo, cập nhật từng phần |
+| inventory.product_detail | products / Công thức | Xem dòng nguyên liệu |
+| inventory.list_ingredients | products / danh sách nguyên liệu | Tải danh sách |
+| inventory.save_ingredient | products / form nguyên liệu | Tạo, cập nhật |
+| inventory.save_recipe | products / form công thức | Lưu nhiều dòng một request |
+
 ## Kết quả M3B
 
 - Decimal PostgreSQL được giải mã thành `Decimal` và trả dưới dạng JSON string chính xác, kể cả các trường contract decimal trong JSONB lồng nhau. Regression `10000999999999899.99` không còn lệch `+0.01`.

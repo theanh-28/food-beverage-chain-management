@@ -39,6 +39,6 @@ def page(request: Request, page: str = "dashboard"):
         preview_data = json.loads((ROOT / "preview" / "sample_data.json").read_text(encoding="utf-8"))
     return templates.TemplateResponse(
         request,
-        "page.html",
+        "management.html" if page in {"employees", "products"} else "page.html",
         {"page": page, "title": PAGES[page], "mode": settings.app_mode, "operations": operation_data(), "preview_data": preview_data},
     )
