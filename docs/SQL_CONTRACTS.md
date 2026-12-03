@@ -40,6 +40,8 @@
 
 Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. Cột tiền lưu trữ `numeric(14,2)` có giới hạn 999999999999.99; `discount_value` phải nằm trong miền cột trước khi ghi. Tổng tiền suy diễn (tiền hàng/giảm thực tế/phải trả) dùng `numeric` không giới hạn precision để tổng nhiều dòng hợp lệ không bị tràn chỉ vì tổng vượt precision của một cột đơn giá. Tham số Registry kiểu `integer` được API giới hạn trong miền PostgreSQL int4 trước khi gọi Executor. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
 
+PK/UNIQUE hiện chưa cấm mã `''` hoặc toàn whitespace khi ghi SQL trực tiếp (B01). Đề xuất CHECK ở migration bổ sung đang chờ leader duyệt; không coi đây là ràng buộc đã triển khai. Phần trăm giảm giá (B08) hiện tính `round(merchandise_amount * discount_value / 100, 2)` trong `fn_calculate_order_totals`: làm tròn đến hai chữ số thập phân, khác cách làm tròn đến đồng trong báo cáo gốc. Giữ thuật toán SQL hiện tại; đề xuất leader thống nhất nội dung báo cáo theo quy tắc hai chữ số.
+
 ## Sales - Hoàng Hoài Nam
 
 | Operation / file | Input | Output tối thiểu | R/B, transaction, nghiệm thu |
@@ -108,6 +110,8 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 - Phiếu nhập mới yêu cầu nhà cung cấp `HOP_TAC` và mọi nguyên liệu `DANG_DUNG`; từ chối toàn bộ phiếu nếu một điều kiện sai. Trạng thái mới chỉ áp dụng cho giao dịch mới, lịch sử phiếu và công thức vẫn tra cứu được.
 - Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu chưa có dòng `TON`. Chỉ cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng; tồn bằng ngưỡng không cảnh báo. Quy tắc này không tạo dòng ngưỡng và không chặn bán.
 - `inventory.save_recipe` thay toàn bộ danh sách nguyên liệu trong một transaction khi sản phẩm chưa có dòng bán. Nếu một dòng lỗi, công thức cũ được giữ nguyên. Sau dòng bán đầu tiên, dùng mã sản phẩm mới khi cần đổi công thức để bảo toàn lịch sử.
+- Danh mục `san_pham` có thể được tạo trước khi có công thức. `trg_inventory_require_recipe` trên `dong_don` chặn thêm dòng bán hoặc đổi sản phẩm dòng bán sang mã chưa có công thức. Đây là thời điểm bắt buộc công thức theo R12.
+- Thành tiền dòng nhập (`so_luong_nhap * don_gia_nhap`) và tổng giá trị phiếu là phép tính đọc, không lưu cột suy diễn. Truy vấn SQL minh họa ở `DATABASE_SPEC.md` (R14).
 - Tiêu hao tính cho đơn hiện ở trạng thái `HOAN_TAT`, gồm món chính và topping, phân kỳ theo ngày tạo đơn tại Việt Nam. Báo cáo tái tính theo trạng thái hiện tại, không phải snapshot chốt sổ bất biến.
 - MVP không giữ kho, không đặt trước và không tự động chặn bán theo tồn.
 

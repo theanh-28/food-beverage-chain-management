@@ -17,7 +17,7 @@ TABLES = (
     "ton", "don_hang", "dong_don",
 )
 BRANCHES = ("CN_DEMO_1", "CN_DEMO_2", "CN_DEMO_3")
-EXPECTED = dict(zip(TABLES, (3, 15, 30, 15, 4, 15, 20, 40, 6, 45, 3, 60, 79)))
+EXPECTED = dict(zip(TABLES, (3, 15, 30, 75, 4, 15, 20, 40, 6, 45, 3, 60, 79)))
 INGREDIENTS = (
     "Trà đen", "Trà xanh", "Cà phê", "Sữa tươi", "Sữa đặc", "Đường", "Trân châu",
     "Thạch dừa", "Bột cacao", "Bột matcha", "Chanh", "Dâu", "Đào", "Bột mì", "Phô mai",
@@ -48,7 +48,8 @@ def main():
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise SystemExit("Cần DATABASE_URL trỏ tới database thử nghiệm hoặc database đã được phép seed.")
-    today = datetime.now(VN).date()
+    seed_now = datetime.now(VN)
+    today = seed_now.date()
     with psycopg.connect(url) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_xact_lock(824671, 4)")
@@ -120,6 +121,13 @@ def main():
                         "work_date": str(today), "start_time": "00:00", "end_time": "23:59:59",
                         "task": "Ca vận hành và nghiệm thu",
                     })
+                for days_ago in range(1, 21):
+                    op(cur, "database/modules/hr_analytics/procedures/save_assignment.sql", assignment={
+                        "employee_id": manager, "branch_id": branch_id,
+                        "work_date": str(today - timedelta(days=days_ago)),
+                        "start_time": "00:00", "end_time": "23:59:59",
+                        "task": "Ca bán hàng lịch sử mẫu",
+                    })
 
             for index, name in enumerate(INGREDIENTS, 1):
                 op(cur, "database/modules/inventory/procedures/save_ingredient.sql", ingredient={
@@ -150,7 +158,7 @@ def main():
                 for receipt_no in range(2):
                     op(cur, "database/modules/inventory/procedures/create_receipt.sql", receipt={
                         "supplier_id": f"NCC_DEMO_{receipt_no + 1}", "branch_id": branch_id,
-                        "employee_id": employee_id, "received_at": datetime.now(VN).isoformat(),
+                        "employee_id": employee_id, "received_at": seed_now.isoformat(),
                         "note": "Nhập hàng mẫu đầu ngày",
                     }, lines=[{"ingredient_id": f"NL_DEMO_{index:02d}", "quantity": 80.000,
                                "unit_price": 12000} for index in range(1 + receipt_no * 8, 9 + receipt_no * 7)])
@@ -162,7 +170,7 @@ def main():
                 branch_no = (number - 1) % 3 + 1
                 branch_id = BRANCHES[branch_no - 1]
                 employee_id = f"NV_DEMO_{(branch_no - 1) * 5 + 1:02d}"
-                created = datetime.now(VN).replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=(number - 1) // 3 + 1)
+                created = seed_now.replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=(number - 1) // 3 + 1)
                 status = ("HOAN_TAT", "HOAN_TAT", "DANG_CHE_BIEN", "DA_XAC_NHAN", "NHAP", "HUY")[number % 6]
                 paid = status in ("HOAN_TAT", "DANG_CHE_BIEN")
                 payment_method = ("TIEN_MAT", "CHUYEN_KHOAN")[number % 2] if paid else None
@@ -182,6 +190,20 @@ def main():
                             (f"DEMO{number:04d}", f"SP_DEMO_{product:02d}", PRODUCTS[product - 1][2]))
                 if number % 2 == 0 and product <= 10:
                     cur.execute("INSERT INTO dong_don (ma_don,so_dong,ma_sp,so_luong,don_gia_chot,so_dong_cha) VALUES (%s,2,'SP_DEMO_17',1,8000,1)", (f"DEMO{number:04d}",))
+            cur.execute("""SELECT count(*) FROM don_hang o
+                CROSS JOIN LATERAL fn_check_employee_permission(o.ma_nv_lap, 'SELL', o.ma_cn, o.thoi_diem_tao) p
+                WHERE NOT p.allowed""")
+            if cur.fetchone()[0]:
+                raise RuntimeError("Seed có đơn hàng lịch sử thiếu quyền hoặc ca đúng thời điểm/chi nhánh.")
+            cur.execute("""SELECT count(*) FROM dong_don d
+                WHERE NOT EXISTS (SELECT FROM cong_thuc c WHERE c.ma_sp = d.ma_sp)""")
+            if cur.fetchone()[0]:
+                raise RuntimeError("Seed có dòng đơn thiếu công thức.")
+            cur.execute("""SELECT count(*) FROM don_hang
+                WHERE (trang_thai_don IN ('HOAN_TAT', 'DANG_CHE_BIEN'))
+                  IS DISTINCT FROM (trang_thai_tt = 'DA_THANH_TOAN')""")
+            if cur.fetchone()[0]:
+                raise RuntimeError("Seed có trạng thái đơn và thanh toán không nhất quán.")
             print("Seed hoàn tất: 3 chi nhánh, 15 nhân viên, 20 sản phẩm, 15 nguyên liệu, 4 nhà cung cấp, 6 phiếu nhập, 60 đơn hàng.")
 
 

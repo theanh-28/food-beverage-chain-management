@@ -2,6 +2,15 @@
 
 Trạng thái hiện tại: **MVP sẵn sàng để leader nghiệm thu thực tế**, chưa phải `PROJECT_COMPLETED`.
 
+## Checkpoint chốt CSDL cho báo cáo (03/12/2026)
+
+- 13 bảng foundation, migration 001–004, 43 object nghiệp vụ và 38 operation runtime giữ nguyên. Bảng đối chiếu R1–R15/B01–B13 với bảng, constraint, function, trigger và test nằm ở `BUSINESS_RULES.md`.
+- B01 là khoảng trống đã xác minh: trên PostgreSQL 17 cách ly, INSERT `nguyen_lieu.ma_nl=''` và `'   '` đều thành công trong transaction thử nghiệm rồi ROLLBACK. PK/UNIQUE chỉ bảo đảm duy nhất. Đề xuất CHECK tối thiểu trong migration mới và preflight dữ liệu hiện có; **chờ leader duyệt**, chưa tạo migration hoặc sửa schema.
+- B08: `fn_calculate_order_totals` làm tròn giảm giá phần trăm đến hai chữ số thập phân; ví dụ `14.20 × 5.25%` cho `0.75`, làm tròn đến đồng sẽ là `1`. Đề xuất sửa mô tả báo cáo theo SQL hiện hành, không đổi thuật toán. R12 và R14 được làm rõ trong `BUSINESS_RULES.md`, `DATABASE_SPEC.md`, `SQL_CONTRACTS.md`.
+- Seed mới tạo ca lịch sử cho quản lý đúng 20 ngày/3 chi nhánh, tổng 75 ca. Rehearsal tạm: migration 001–004 PASS; seed 3 chi nhánh/15 nhân viên/20 sản phẩm/15 nguyên liệu/4 NCC/6 phiếu/60 đơn PASS, chạy lại không trùng. Cả 60 đơn và 6 phiếu đều được `fn_check_employee_permission` chấp nhận đúng thời điểm; không có sản phẩm/dòng bán thiếu công thức, topping sai loại, giá chốt lệch giá mẫu hoặc tổng đơn âm. Biên `numeric(14,2)` và `numeric(14,3)` tại giới hạn PASS, vượt giới hạn bị PostgreSQL từ chối.
+- Full suite trên PostgreSQL 17 cách ly: **85 passed, 1 warning** (Starlette/AnyIO có sẵn), không skip; Ruff và `git diff --check` PASS. Checksum SHA-256 của migration 001–004 không đổi so với bảng bên dưới. Không chạy kiểm thử frontend ở checkpoint này.
+- Nghiệm thu browser vẫn **DEFERRED** theo quyết định leader; database demo đang phục vụ sản phẩm không bị tác động. Chưa tuyên bố chốt B01 hoàn toàn trước quyết định migration.
+
 Frontend đã có control cho 38 operation. Script `scripts/seed_demo.py` chạy thủ công sau migration 001–004, tạo dữ liệu tiếng Việt trên database trống và từ chối database có dữ liệu khác bộ seed. Rehearsal PostgreSQL 17 cách ly: 3 chi nhánh, 15 nhân viên, 20 sản phẩm, 15 nguyên liệu, 4 nhà cung cấp, 6 phiếu nhập, 60 đơn; chạy lại không tạo trùng. API danh sách, tồn, cảnh báo và dashboard có dữ liệu. Nghiệm thu thao tác browser được leader hoãn đến nghiệm thu sản phẩm cuối cùng (**DEFERRED**, không phải PASS). Database chính chưa được seed hay nâng cấp trong nhiệm vụ này.
 
 > Mốc M3B: **M3_BACKEND_READY** với 38 operation `IMPLEMENTED`. Database chính chưa được nâng cấp.
@@ -151,7 +160,7 @@ Checksum SHA-256 của foundation giữ nguyên:
 | `003_review_schema_alignment.sql` | `adfa9d39263619c259e5ac3aca9cd0f651eb841a5eca86a2bff5137c6f99aae2` |
 | `004_install_business_objects.sql` | `842e725b89b29f2e310aaf6404e3dbef484ee5b26293d947f9aedc69a433db2e` |
 
-## Coverage 38 operation
+## Coverage M1 trước migration 004 (lịch sử)
 
 Ký hiệu: `API` = FastAPI/Executor thật; `SQL` = operation được gọi trực tiếp bằng Psycopg; `Thật` = dependency module khác dùng object thật; `Stub` = dependency module khác được mô phỏng; `N/A` = operation tự chứa, không có dependency liên module. PASS của suite không đồng nghĩa mọi operation đã có dependency thật.
 
@@ -196,16 +205,16 @@ Ký hiệu: `API` = FastAPI/Executor thật; `SQL` = operation được gọi tr
 | `analytics.top_products` | — | Có | Stub Sales | Chưa API/dependency thật |
 | `analytics.inventory_flow` | — | Có | Stub Inventory | Chưa API/dependency thật |
 
-## Kết quả DDL M2
+## Khảo sát DDL trước M2 (lịch sử)
 
 - HR & Analytics: 4 view, 8 function; cung cấp `fn_check_employee_permission`, đọc `fn_calculate_order_totals` khi thực thi Analytics.
 - Inventory: 6 view, 11 function, 1 trigger và 1 sequence; cung cấp `fn_calculate_inventory`, gọi `fn_check_employee_permission` khi tạo phiếu và đọc Sales tables khi tính tiêu hao.
 - Sales: 11 function và 1 sequence; cung cấp `fn_calculate_order_totals`, gọi `fn_check_employee_permission`, và chịu trigger công thức của Inventory khi ghi dòng bán.
-- Không có procedure/index mới trong ba file. Tên object nội bộ có prefix module; ba tên dùng chung được giữ nguyên theo contract. Rủi ro collision còn lại là object đã tồn tại ngoài migration history: HR/Inventory dùng `CREATE` và sẽ lỗi, còn Sales dùng nhiều `CREATE OR REPLACE` nên có thể ghi đè definition không được quản lý.
+- Không có procedure/index mới trong ba file. Tên object nội bộ có prefix module; ba tên dùng chung được giữ nguyên theo contract. Rủi ro collision của DDL nguồn đã được giải quyết bằng preflight trong migration 004.
 
 Thứ tự được duyệt và hiện thực trong 004 là **HR & Analytics → Inventory → Sales**. HR cung cấp kiểm quyền mà hai module ghi cần khi thực thi; Inventory cài trigger công thức trước Sales; Analytics chỉ được sử dụng sau khi cả ba nhóm object đã cài và smoke-test thành công.
 
-Rủi ro và preflight bắt buộc trước migration:
+Danh sách dưới đây ghi lại rủi ro **trước khi có migration 004**; preflight, sequence và rollback đã được xử lý, kiểm thử tại M2 như phần bằng chứng phía trên:
 
 1. Database trống: ba DDL đã được suite cài thành công cùng foundation trong schema cô lập. Cần thêm rehearsal đúng thứ tự migration được leader chọn, không dùng fixture/stub.
 2. Database có dữ liệu: kiểm tra collision trong `pg_proc`, `pg_views`, `pg_trigger`, `pg_class`; chạy toàn bộ DDL nguyên tử và không dùng `CASCADE` để xử lý collision.
@@ -214,8 +223,9 @@ Rủi ro và preflight bắt buộc trước migration:
 5. Trigger Inventory chỉ chặn insert/update mới. Dòng bán lịch sử thiếu công thức vẫn tồn tại và làm tiêu hao bị thiếu; cần truy vấn đối chiếu `dong_don` với `cong_thuc`, báo cáo số lượng và xin quyết định D2 về remediation trước khi bật báo cáo.
 6. Rollback: chạy DDL trong một transaction trên bản sao dữ liệu đại diện; cố ý gây lỗi giữa migration để xác nhận không còn object/dấu vết checksum; backup/restore rehearsal trước mọi database có dữ liệu. Không hạ migration bằng `DROP ... CASCADE` tự động.
 
-## Việc còn lại sau M3B
+## Việc còn lại trước nghiệm thu và triển khai database chính
 
-- M4 triển khai frontend theo decimal-string contract; chưa tự chuyển sang M4.
+- Nghiệm thu giao diện trực tiếp bởi leader vẫn DEFERRED; frontend đã có control cho 38 operation.
+- Leader quyết định phương án B01 (migration CHECK tối thiểu và dữ liệu cũ) và thống nhất câu chữ B08 trong báo cáo.
 - Thực hiện backup/rehearsal trên bản sao dữ liệu triển khai và xử lý mọi preflight blocker qua phê duyệt riêng trước khi chạy database thật.
 - Database chính chưa được áp dụng migration 004; checkpoint này chỉ xác nhận backend và Docker runtime cách ly.
