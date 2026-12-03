@@ -34,3 +34,21 @@ Thành viên bắt đầu tại `docs/tasks/`, `docs/SQL_CONTRACTS.md` và Regis
 Giao diện M4A đang nghiệm thu: `/employees` có các mục Chi nhánh, Nhân viên, Cây quản lý và Phân công; `/products` có Sản phẩm, Nguyên liệu và Công thức. Tạo chi nhánh bằng một form gồm cả hồ sơ người phụ trách. Cấp quyền trong chi tiết nhân viên sẽ thay toàn bộ tập quyền. Sửa công thức gửi toàn bộ danh sách nguyên liệu; sản phẩm đã có dòng bán có thể bị SQL từ chối thay công thức. Các giá trị decimal hiển thị từ chuỗi API; không nhập JSON thủ công trên hai trang này. Trạng thái nghiệm thu và checklist nằm trong `docs/IMPLEMENTATION_STATUS.md`.
 
 Các trang còn lại: `/inventory` quản lý nhà cung cấp, phiếu nhập và tồn kho; `/sales` tạo và xử lý đơn; `/orders` tra cứu và chuyển trạng thái; `/` và `/analytics` hiển thị số liệu SQL. Khi lưu, giao diện đọc lại dữ liệu qua operation đã đăng ký. Nghiệm thu browser được hoãn đến giai đoạn nghiệm thu sản phẩm cuối cùng.
+
+## Khởi động MVP với dữ liệu mẫu
+
+Chọn database thử nghiệm trống; script seed từ chối database có dữ liệu ngoài bộ mẫu. Không chạy seed trên database chính khi chưa có quyền triển khai và backup.
+
+```bash
+docker compose up -d --build
+docker compose exec app uv run --locked python scripts/migrate.py
+docker compose exec app uv run --locked python scripts/seed_demo.py
+```
+
+Mở `http://localhost:8000`. Seed chỉ chạy khi gọi lệnh riêng; chạy lại không tạo trùng. Có 3 chi nhánh `CN_DEMO_1`–`CN_DEMO_3`, 15 nhân viên, 20 sản phẩm, 15 nguyên liệu, 4 nhà cung cấp, 6 phiếu nhập và 60 đơn. Quản lý `NV_DEMO_01`, `NV_DEMO_06`, `NV_DEMO_11` có quyền `SELL`/`NHAP_HANG` và ca cho ngày chạy seed.
+
+- `/employees`: xem nhân sự, quyền, phân công; thử thêm hoặc sửa trong chi nhánh mẫu.
+- `/products`: xem đồ uống, topping, nguyên liệu và công thức; thử cập nhật danh mục chưa phát sinh hạn chế nghiệp vụ.
+- `/inventory`: xem phiếu nhập, tồn kho và cảnh báo; tạo phiếu mới với quản lý đúng chi nhánh, nhà cung cấp đang hợp tác và nguyên liệu đang dùng.
+- `/sales`: chọn chi nhánh và quản lý tương ứng, tạo đơn nháp, thêm món, xác nhận, thanh toán và hoàn tất. `/orders` tra cứu trạng thái.
+- `/` và `/analytics`: đối chiếu doanh thu, số đơn, sản phẩm bán chạy và dòng tồn từ đơn mẫu đã thanh toán.

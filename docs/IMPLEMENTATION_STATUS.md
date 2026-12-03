@@ -1,10 +1,12 @@
 # Trạng thái triển khai
 
-Trạng thái checkpoint hiện tại: **M3_BACKEND_READY**, không phải `PROJECT_COMPLETED`.
+Trạng thái hiện tại: **MVP sẵn sàng để leader nghiệm thu thực tế**, chưa phải `PROJECT_COMPLETED`.
 
-> Trạng thái hiện tại: **M3_BACKEND_READY**, không phải `PROJECT_COMPLETED`. 38 operation đã `IMPLEMENTED`; M4 và nâng cấp database chính chưa thực hiện.
+Frontend đã có control cho 38 operation. Script `scripts/seed_demo.py` chạy thủ công sau migration 001–004, tạo dữ liệu tiếng Việt trên database trống và từ chối database có dữ liệu khác bộ seed. Rehearsal PostgreSQL 17 cách ly: 3 chi nhánh, 15 nhân viên, 20 sản phẩm, 15 nguyên liệu, 4 nhà cung cấp, 6 phiếu nhập, 60 đơn; chạy lại không tạo trùng. API danh sách, tồn, cảnh báo và dashboard có dữ liệu. Nghiệm thu thao tác browser được leader hoãn đến nghiệm thu sản phẩm cuối cùng (**DEFERRED**, không phải PASS). Database chính chưa được seed hay nâng cấp trong nhiệm vụ này.
 
-## M4A đang triển khai
+> Mốc M3B: **M3_BACKEND_READY** với 38 operation `IMPLEMENTED`. Database chính chưa được nâng cấp.
+
+## Giao diện MVP và nghiệm thu còn lại
 
 Frontend các trang `/inventory`, `/sales`, `/orders`, `/` và `/analytics` đã có control nghiệp vụ cho 8 Inventory, 10 Sales và 4 Analytics operation còn lại. Browser verification của toàn bộ frontend được leader hoãn tới nghiệm thu sản phẩm cuối cùng (`DEFERRED`, không phải PASS). Test route, Python và JavaScript chỉ xác nhận phần tương ứng, chưa xác nhận thao tác người dùng trên browser.
 
