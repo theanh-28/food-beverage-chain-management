@@ -6,6 +6,14 @@ Trạng thái checkpoint hiện tại: **M3_BACKEND_READY**, không phải `PROJ
 
 ## M4A đang triển khai
 
+Frontend các trang `/inventory`, `/sales`, `/orders`, `/` và `/analytics` đã có control nghiệp vụ cho 8 Inventory, 10 Sales và 4 Analytics operation còn lại. Browser verification của toàn bộ frontend được leader hoãn tới nghiệm thu sản phẩm cuối cùng (`DEFERRED`, không phải PASS). Test route, Python và JavaScript chỉ xác nhận phần tương ứng, chưa xác nhận thao tác người dùng trên browser.
+
+| Trang | Operation đã nối với control | Browser |
+|---|---|---|
+| `/inventory` | `inventory.list_suppliers`, `save_supplier`, `create_receipt`, `list_receipts`, `receipt_detail`, `list_stock`, `update_threshold`, `low_stock` | DEFERRED |
+| `/sales`, `/orders` | `sales.create_draft`, `add_line`, `update_line`, `delete_line`, `update_order`, `confirm_order`, `pay_order`, `list_orders`, `order_detail`, `change_status` | DEFERRED |
+| `/`, `/analytics` | `analytics.dashboard`, `revenue`, `top_products`, `inventory_flow` | DEFERRED |
+
 Trang `/employees` và `/products` đã có form nghiệp vụ, layout chung và helper API. Route/template tests cùng backend suite đã chạy; thao tác browser với dữ liệu thật vẫn cần nghiệm thu trước khi gắn nhãn `M4A_FRONTEND_CATALOG_HR_READY`. Không thay đổi backend, Registry, migration hoặc SQL.
 
 Checkpoint sửa finding: khóa gốc phân công được giữ trong payload, selection công thức bị xóa khi đổi/bỏ sản phẩm, công thức được đọc lại sau lưu, mutation bị khóa khi chưa ready, hồ sơ nhân viên hiển thị đầy đủ và lỗi SQL được hiển thị theo thông điệp API. Browser automation báo `browser access host is unavailable`; 16 operation dưới đây vẫn **NOT_RUN trên browser**. Test route và backend không thay thế nghiệm thu giao diện.

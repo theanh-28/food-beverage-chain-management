@@ -32,3 +32,5 @@ Trong Docker, hostname là `db`; khi backend chạy trực tiếp trên Windows,
 Thành viên bắt đầu tại `docs/tasks/`, `docs/SQL_CONTRACTS.md` và Registry.
 
 Giao diện M4A đang nghiệm thu: `/employees` có các mục Chi nhánh, Nhân viên, Cây quản lý và Phân công; `/products` có Sản phẩm, Nguyên liệu và Công thức. Tạo chi nhánh bằng một form gồm cả hồ sơ người phụ trách. Cấp quyền trong chi tiết nhân viên sẽ thay toàn bộ tập quyền. Sửa công thức gửi toàn bộ danh sách nguyên liệu; sản phẩm đã có dòng bán có thể bị SQL từ chối thay công thức. Các giá trị decimal hiển thị từ chuỗi API; không nhập JSON thủ công trên hai trang này. Trạng thái nghiệm thu và checklist nằm trong `docs/IMPLEMENTATION_STATUS.md`.
+
+Các trang còn lại: `/inventory` quản lý nhà cung cấp, phiếu nhập và tồn kho; `/sales` tạo và xử lý đơn; `/orders` tra cứu và chuyển trạng thái; `/` và `/analytics` hiển thị số liệu SQL. Khi lưu, giao diện đọc lại dữ liệu qua operation đã đăng ký. Nghiệm thu browser được hoãn đến giai đoạn nghiệm thu sản phẩm cuối cùng.

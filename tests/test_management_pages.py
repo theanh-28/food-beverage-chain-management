@@ -26,3 +26,19 @@ def test_existing_routes_and_sql_registry_remain_visible():
     assert 'id="operation-picker"' in sql_status
     assert 'sales.create_draft' in sql_status
     assert 'analytics.inventory_flow' in sql_status
+
+
+def test_remaining_workflow_pages_have_business_controls():
+    client = TestClient(app)
+    for route, controls in {
+        "/inventory": ("supplier-list", "receipt-list", "stock-list", "low-list"),
+        "/sales": ("draft-form", "order-list", "order-panel"),
+        "/orders": ("order-list", "order-panel", "order-status"),
+        "/": ("dashboard-metrics", "analytics-branch"),
+        "/analytics": ("dashboard-metrics", "revenue-list", "top-list", "flow-list"),
+    }.items():
+        response = client.get(route)
+        assert response.status_code == 200
+        assert '/static/js/workflow.js' in response.text
+        for control in controls:
+            assert f'id="{control}"' in response.text
