@@ -1,6 +1,16 @@
 # Trạng thái triển khai
 
-Trạng thái hiện tại: **M3A_API_ACCEPTANCE_BLOCKED** và **SQL_PENDING**, không phải `PROJECT_COMPLETED`.
+Trạng thái checkpoint hiện tại: **M3_BACKEND_READY**, không phải `PROJECT_COMPLETED`.
+
+> Trạng thái hiện tại: **M3_BACKEND_READY**, không phải `PROJECT_COMPLETED`. 38 operation đã `IMPLEMENTED`; M4 và nâng cấp database chính chưa thực hiện.
+
+## Kết quả M3B
+
+- Decimal PostgreSQL được giải mã thành `Decimal` và trả dưới dạng JSON string chính xác, kể cả các trường contract decimal trong JSONB lồng nhau. Regression `10000999999999899.99` không còn lệch `+0.01`.
+- `/ready` kiểm tra kết nối, 13 bảng, history/checksum migration 004, 30 function đúng chữ ký, 10 view, trigger công thức đang bật trên `dong_don` và 2 sequence trong đúng schema.
+- `sales.update_line` giữ sáu trường output đã duyệt; note được xác nhận qua `sales.order_detail`.
+- Registry source kích hoạt đúng 38 operation; default của operation mới vẫn `PENDING`.
+- Verification PostgreSQL 17/Docker cách ly: acceptance M3B `10 passed, 1 warning`; migration safety `14 passed`; full suite `82 passed, 1 warning` (tăng 6 test từ baseline M3A 76); Ruff và `git diff --check` PASS. Docker runtime: image build, migration replay, `/health`, `/ready`, frontend và operation HR/Inventory đại diện PASS.
 
 ## Baseline và phạm vi M1
 
@@ -73,11 +83,11 @@ Mọi dòng dưới đây dùng migration 004, API thật và assertion trong `t
 | `analytics.top_products` | Sales thật | TP1 rank 1, SP1 rank 2, tiền trước giảm |
 | `analytics.inventory_flow` | Inventory/Sales thật | Nhập, tiêu hao, còn, đơn vị khớp |
 
-### Findings cần quyết định trước M3B
+### Findings M3A và kết quả M3B
 
-1. **M3A-F01 — Precision/API representation (D2, BLOCKED):** PostgreSQL và Psycopg/Python giữ chính xác `Decimal('10000999999999899.99')`, nhưng FastAPI encode thành JSON number `1.00009999999999e+16`; khi JavaScript/JSON đọc lại là `10000999999999900`, lệch `+0.01`. Tiền thông thường, định lượng 3 chữ số và numeric trong JSON lines đã được kiểm chứng, nhưng tổng vượt miền chính xác của JavaScript Number không bảo toàn. Cần leader duyệt representation API; M3A không tự đổi number sang string hay thêm frontend decimal dependency.
-2. **M3A-F02 — Readiness nghiệp vụ (D2, BLOCKED):** `/ready` hiện trả cùng `200 {status: ready, business_table_count: 13}` cho database chỉ có 001–003 và database có 001–004. Unavailable trả 503 và Preview trả `database:not_used` đúng. Đề xuất sau khi Registry được kích hoạt: kiểm tra migration history/checksum 004 và ba shared function/object inventory, nhưng cần duyệt contract/error response.
-3. **M3A-F03 — `sales.update_line` output (D2, BLOCKED):** operation cập nhật note đúng và `sales.order_detail` đọc lại được, nhưng response trực tiếp không có cột `note` dù SQL contract mô tả “dòng sau cập nhật”. Cần leader chốt bổ sung cột output hay làm rõ contract; không tự đổi function/public response ở M3A.
+1. **M3A-F01 — RESOLVED:** response decimal dùng JSON string chính xác; regression giá trị lớn và JSONB lồng nhau PASS.
+2. **M3A-F02 — RESOLVED:** `/ready` kiểm tra migration/checksum 004 và đủ 43 object trong đúng schema.
+3. **M3A-F03 — RESOLVED:** giữ sáu trường output của `sales.update_line`; note đọc lại qua `sales.order_detail`.
 
 ## Bằng chứng kiểm thử M1
 
@@ -167,8 +177,8 @@ Rủi ro và preflight bắt buộc trước migration:
 5. Trigger Inventory chỉ chặn insert/update mới. Dòng bán lịch sử thiếu công thức vẫn tồn tại và làm tiêu hao bị thiếu; cần truy vấn đối chiếu `dong_don` với `cong_thuc`, báo cáo số lượng và xin quyết định D2 về remediation trước khi bật báo cáo.
 6. Rollback: chạy DDL trong một transaction trên bản sao dữ liệu đại diện; cố ý gây lỗi giữa migration để xác nhận không còn object/dấu vết checksum; backup/restore rehearsal trước mọi database có dữ liệu. Không hạ migration bằng `DROP ... CASCADE` tự động.
 
-## Việc còn lại trước M3
+## Việc còn lại sau M3B
 
-- Bổ sung API/dependency-thật cho các ô còn khoảng trống nếu leader yêu cầu nghiệm thu đủ 38 operation ở mức end-to-end.
+- M4 triển khai frontend theo decimal-string contract; chưa tự chuyển sang M4.
 - Thực hiện backup/rehearsal trên bản sao dữ liệu triển khai và xử lý mọi preflight blocker qua phê duyệt riêng trước khi chạy database thật.
-- Chỉ sau M3 review, kiểm thử và phê duyệt riêng mới được chuyển Registry từ `PENDING` sang `IMPLEMENTED`.
+- Database chính chưa được áp dụng migration 004; checkpoint này chỉ xác nhận backend và Docker runtime cách ly.

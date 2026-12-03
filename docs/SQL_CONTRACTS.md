@@ -1,6 +1,10 @@
 # Hợp đồng tích hợp SQL
 
-`app/db/registry.py` là nguồn tên operation, file SQL và kiểu tham số có hiệu lực. Tài liệu này bổ sung ý nghĩa, đầu ra và tiêu chí tích hợp. SQL nghiệp vụ đã được cài bởi migration 004 và nghiệm thu backend M3A trong môi trường test; mọi operation runtime vẫn `PENDING` đến khi các blocker representation/readiness/output được quyết định và M3B cho phép kích hoạt.
+`app/db/registry.py` là nguồn tên operation, file SQL và kiểu tham số có hiệu lực. SQL nghiệp vụ đã được cài bởi migration 004, nghiệm thu qua backend và 38 operation runtime đã `IMPLEMENTED` tại M3B.
+
+> M3B: 38 operation runtime đã `IMPLEMENTED`. Mọi PostgreSQL `numeric`/`decimal` trong response nghiệp vụ, kể cả JSON/JSONB lồng nhau, là JSON string chính xác; integer, boolean, null, mã và ngày giờ giữ nguyên kiểu/quy ước.
+
+`/ready` chỉ sẵn sàng khi đủ 13 bảng, history/checksum migration 004 và 43 object đúng schema, loại, chữ ký và trạng thái trigger.
 
 ## Quy ước chung
 
@@ -44,7 +48,7 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `sales.order_detail` `queries/order_detail.sql` | `order_id` | `order_id`, branch/employee/channel/status, `customer:json`, discount/payment fields, `merchandise_amount`, `actual_discount`, `amount_due`, `lines:json[]` (`line_no`, `product_id`, `product_name`, `quantity`, `unit_price`, `parent_line`, `note`) | R6-R10,B06-B11; không ghi; topping phải cùng đơn. |
 | `sales.create_draft` `procedures/create_draft.sql` | `branch_id`, `employee_id`, `sales_channel`, `customer?` | `order_id`, `service_no`, `order_status`, `created_at` | R6,B02,B09; transaction có; SQL sinh mã đơn/số phục vụ theo branch-ngày và chống xung đột đồng thời. |
 | `sales.add_line` `procedures/add_line.sql` | `order_id`, `product_id`, `quantity`, `parent_line?`, `note?` | `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status` | R7,B06,B11; transaction có; test topping sai cha, đồ uống số lượng khác 1. |
-| `sales.update_line` `procedures/update_line.sql` | `order_id`, `line_no`, `quantity?`, `note?` | dòng sau cập nhật | R7,B06,B11; transaction có; từ chối đơn đã thanh toán. |
+| `sales.update_line` `procedures/update_line.sql` | `order_id`, `line_no`, `quantity?`, `note?` | `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status` | R7,B06,B11; transaction có; đọc lại note/lines/tổng tiền qua `sales.order_detail`. |
 | `sales.delete_line` `procedures/delete_line.sql` | `order_id`, `line_no` | `order_id`, `line_no`, `deleted:boolean` | R7,B11; transaction có; từ chối xóa dòng đồ uống còn topping, phải xóa topping trước. |
 | `sales.update_order` `procedures/update_order.sql` | `order_id`, `sales_channel?`, `discount_type?`, `discount_value?`, `customer?` | `order_id`, `sales_channel`, `discount_type`, `discount_value`, `actual_discount`, `amount_due` | R6,R8,R10,B08-B11; transaction có; chỉ đổi kênh khi `NHAP`, sau đó áp dụng B09. |
 | `sales.confirm_order` `procedures/confirm_order.sql` | `order_id`, `employee_id` | `order_id`, `order_status`, `confirmed_at?`, `merchandise_amount`, `actual_discount`, `amount_due` | R7,R9,R10,B02,B06,B11; transaction có; chốt giá và có món chính. |
@@ -141,8 +145,8 @@ Các quyết định dưới đây đã được leader xác nhận trong PR #9;
 
 Các quy ước HR/Analytics và Inventory nêu trên đã được leader phê duyệt tại [biên bản quyết định chung ngày 02/12/2026](https://github.com/theanh-28/food-beverage-chain-management/pull/9#issuecomment-7345682516). Phê duyệt này chốt contract MVP nhưng không cấp số migration, không duyệt DDL migration và không bật Registry runtime.
 
-### Findings M3A chưa thay đổi contract
+### Findings M3A đã giải quyết tại M3B
 
-- Tổng tiền PostgreSQL numeric lớn có thể mất precision khi Decimal được encode thành JSON number và đọc bằng JavaScript Number; chưa được phép đổi representation.
-- `/ready` chưa phân biệt foundation 001–003 với business objects 001–004; chưa thay đổi response contract.
-- `sales.update_line` lưu note nhưng response hiện không trả `note`; chờ quyết định làm rõ/bổ sung output.
+- Decimal được trả bằng JSON string chính xác, không đi qua float. Frontend M4 không ép chuỗi decimal qua JavaScript Number nếu cần độ chính xác.
+- `/ready` phân biệt foundation 001–003 với business schema 001–004 và từ chối checksum/object không hoàn chỉnh.
+- `sales.update_line` trả `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status`; client gọi `sales.order_detail` sau mutation để đọc note, lines và tổng tiền chính thức.

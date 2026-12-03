@@ -1,14 +1,18 @@
 # Bàn giao nền tảng MVP
 
-Trạng thái bàn giao: **M3A_API_ACCEPTANCE_BLOCKED** và **SQL_PENDING**. Không phải `PROJECT_COMPLETED`.
+Trạng thái bàn giao: **M3_BACKEND_READY**. Không phải `PROJECT_COMPLETED`.
 
 ## Điều tra checksum 003
 
 Git blob dùng LF có SHA-256 `adfa9d39263619c259e5ac3aca9cd0f651eb841a5eca86a2bff5137c6f99aae2`, trùng checksum PostgreSQL. `core.autocrlf=true` từng làm working tree thành CRLF (`c894…`). `.gitattributes` cố định LF cho migration; khôi phục raw Git blob cho 003 làm byte, image Docker và PostgreSQL khớp lại. Volume cũ được giữ nguyên; migration chạy lại thành công.
 
+> Trạng thái hiện tại: **M3_BACKEND_READY**. Precision decimal, readiness nghiệp vụ và contract `sales.update_line` đã hoàn tất; 38 operation đã kích hoạt. M4 và nâng cấp database chính chưa thực hiện.
+
+Rehearsal M3B trên PostgreSQL 17/Docker cách ly: acceptance `10 passed`, migration safety `14 passed`, full suite `82 passed`, Ruff và diff check PASS; warning Starlette/AnyIO đã biết vẫn còn 1.
+
 ## Kết quả
 
-Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration/checksum, FastAPI/Psycopg executor/registry, giao diện operation dùng chung, Preview Mode, Docker và CI. Migration 004 cài SQL nghiệp vụ HR & Analytics → Inventory → Sales, nhưng 38 operation runtime vẫn PENDING đến M3; PDF gốc không được commit vì chứa dữ liệu cá nhân.
+Nền tảng gồm DDL PostgreSQL 17 cho 13 bảng, migration/checksum, FastAPI/Psycopg executor/registry, giao diện operation dùng chung, Preview Mode, Docker và CI. Migration 004 cài SQL nghiệp vụ HR & Analytics → Inventory → Sales; 38 operation runtime đã được kích hoạt tại M3B. PDF gốc không được commit vì chứa dữ liệu cá nhân.
 
 ## Lệnh chạy
 
@@ -30,7 +34,7 @@ Checkpoint tiếp theo là quyết định các blocker M3A và M3B kích hoạt
 
 ## Kết quả M3A
 
-Toàn bộ 38 operation đã được gọi và assert qua FastAPI/Registry/SqlExecutor/PostgreSQL với migration 001–004 và dependency thật. Registry runtime chưa bật. Trước M3B cần leader quyết định ba finding: representation numeric lớn trong JSON/JavaScript, readiness nghiệp vụ 001–003 so với 001–004, và output thiếu `note` của `sales.update_line`. Chi tiết và coverage từng operation nằm trong `docs/IMPLEMENTATION_STATUS.md`.
+Toàn bộ 38 operation đã được gọi và assert qua FastAPI/Registry/SqlExecutor/PostgreSQL với migration 001–004 và dependency thật. Ba finding M3A đã được giải quyết theo quyết định M3B và Registry runtime đã bật đúng 38 operation.
 
 ## Trạng thái GitHub
 

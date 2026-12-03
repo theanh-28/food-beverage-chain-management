@@ -1,6 +1,8 @@
 # Hệ thống quản lý chuỗi thực phẩm và đồ uống
 
-Nền tảng MVP cho đồ án Cơ sở dữ liệu. PostgreSQL là nguồn dữ liệu chính thức. Trạng thái: **MVP_FOUNDATION_READY**, **SQL_PENDING**.
+Nền tảng MVP cho đồ án Cơ sở dữ liệu. PostgreSQL là nguồn dữ liệu chính thức.
+
+> Trạng thái hiện tại: **M3_BACKEND_READY**. 38 operation backend đã kích hoạt; frontend M4 và database chính chưa được nâng cấp.
 
 ## Chạy toàn bộ hệ thống bằng Docker
 
