@@ -79,7 +79,7 @@ def test_catalog(inventory):
     run("save_recipe", product_id="SP1", lines=[line])
     run("save_recipe", product_id="SP1", lines=[line, line], expected=409)
     run("save_recipe", product_id="SP1", lines=[dict(line, quantity=-1)], expected=400)
-    assert run("product_detail", product_id="SP1")[0]["quantity"] == 2
+    assert run("product_detail", product_id="SP1")[0]["quantity"] == "2.000"
     run("save_ingredient", ingredient={"ingredient_id": "NL1", "unit": "kg"}, expected=400)
 
 
@@ -125,8 +125,8 @@ def test_receipts_and_stock(inventory):
     run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=5)
     stock = run("list_stock", branch_id="CN1")
     assert len(stock) == 2
-    assert stock[0]["quantity_received"] == 10 and stock[0]["quantity_consumed"] == 6
-    assert stock[0]["quantity_remaining"] == 4 and stock[0]["unit"] == "g"
+    assert stock[0]["quantity_received"] == "10.000" and stock[0]["quantity_consumed"] == "6.000"
+    assert stock[0]["quantity_remaining"] == "4.000" and stock[0]["unit"] == "g"
     assert run("low_stock", branch_id="CN1") == [stock[0]]
     assert run("list_stock", branch_id="CN2") == []
     with psycopg.connect(url) as conn:
@@ -152,7 +152,7 @@ def test_input_limits_and_receipt_rollback(inventory):
     for change in [{"name": maximum_name + "x"}, {"price": 10**12}]:
         run("save_product", product={"product_id": "SP1", **change}, expected=400)
     row = run("list_products")[0]
-    assert (row["name"], row["price"]) == (maximum_name, 15)
+    assert (row["name"], row["price"]) == (maximum_name, "15.00")
 
     supplier(run)
     ingredient(run, "NL1")
@@ -208,7 +208,7 @@ def test_first_sale_and_recipe_lock(inventory, sale_first):
             else:
                 future.result(timeout=5)
     consumed = {row["ingredient_id"]: row["quantity_consumed"] for row in run("list_stock")}
-    assert consumed == ({"NL1": 2} if sale_first else {"NL1": 4, "NL2": 3})
+    assert consumed == ({"NL1": "2.000"} if sale_first else {"NL1": "4.000", "NL2": "3.000"})
 
 
 def test_history_and_configured_threshold(inventory):
@@ -232,7 +232,7 @@ def test_history_and_configured_threshold(inventory):
         lines=[dict(active_line, ingredient_id="NL2"), active_line], expected=400)
     assert [r["receipt_id"] for r in run("list_receipts")] == [saved["receipt_id"]]
     assert run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"] == saved["lines"]
-    assert run("product_detail", product_id="SP1")[0]["quantity"] == 1
+    assert run("product_detail", product_id="SP1")[0]["quantity"] == "1.000"
     for threshold, below in [(0, False), (5, False), (6, True)]:
         run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=threshold)
         assert run("list_stock", branch_id="CN1")[0]["below_threshold"] is below
@@ -252,7 +252,10 @@ def test_negative_stock_without_configured_threshold(inventory):
         if configured:
             run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=0)
         row, = run("low_stock", branch_id="CN1")
-        assert (row["ingredient_id"], row["quantity_remaining"], row["minimum_threshold"]) == ("NL1", -3, 0)
+        expected_threshold = "0.000" if configured else "0"
+        assert (
+            row["ingredient_id"], row["quantity_remaining"], row["minimum_threshold"]
+        ) == ("NL1", "-3.000", expected_threshold)
         with psycopg.connect(url) as conn:
             assert conn.execute("SELECT count(*) FROM ton").fetchone()[0] == int(configured)
 
@@ -312,8 +315,8 @@ def test_inventory_sales_hr_end_to_end(inventory, monkeypatch):
     for status, remaining in [("DANG_CHE_BIEN", 1), ("HOAN_TAT", -3)]:
         call("sales.change_status", order_id=order, status=status, employee_id="NV1")
         stock, = run("list_stock", branch_id="CN1")
-        assert stock["quantity_remaining"] == remaining
+        assert stock["quantity_remaining"] == f"{remaining:.3f}"
         alerts = run("low_stock", branch_id="CN1")
         dashboard = call("analytics.dashboard", branch_id="CN1", date_from=None, date_to=None)
         assert dashboard["low_stock_count"] == len(alerts) == int(remaining < 0)
-        assert dashboard["revenue"] == 40  # (1 món + 2 topping) × 15 − 5
+        assert dashboard["revenue"] == "40.00"  # (1 món + 2 topping) × 15 − 5

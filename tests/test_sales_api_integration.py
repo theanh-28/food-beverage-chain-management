@@ -181,7 +181,7 @@ def test_all_sales_operations_through_api_and_executor(database_url, monkeypatch
                 "discount_value": 10,
                 "customer": None,
             })
-            assert updated_order["rows"][0]["amount_due"] == 90
+            assert updated_order["rows"][0]["amount_due"] == "90.00"
 
             confirmed = call("sales.confirm_order", {
                 "order_id": order_id,

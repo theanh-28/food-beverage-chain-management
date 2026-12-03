@@ -125,6 +125,27 @@ OPERATIONS = (
     register_operation("analytics.inventory_flow", "hr_analytics", "Lê Ngọc Hiển", "database/modules/hr_analytics/queries/inventory_flow.sql", "Nhập, tiêu hao và tồn."),
 )
 
+IMPLEMENTED_BUSINESS_IDS = {
+    "sales.list_orders", "sales.order_detail", "sales.create_draft", "sales.add_line",
+    "sales.update_line", "sales.delete_line", "sales.update_order", "sales.confirm_order",
+    "sales.pay_order", "sales.change_status",
+    "inventory.list_products", "inventory.product_detail", "inventory.save_product",
+    "inventory.list_ingredients", "inventory.save_ingredient", "inventory.save_recipe",
+    "inventory.list_suppliers", "inventory.save_supplier", "inventory.list_receipts",
+    "inventory.receipt_detail", "inventory.create_receipt", "inventory.list_stock",
+    "inventory.update_threshold", "inventory.low_stock",
+    "hr.list_branches", "hr.save_branch", "hr.list_employees", "hr.employee_detail",
+    "hr.save_employee", "hr.management_tree", "hr.list_permissions", "hr.save_permissions",
+    "hr.list_assignments", "hr.save_assignment",
+    "analytics.dashboard", "analytics.revenue", "analytics.top_products",
+    "analytics.inventory_flow",
+}
+OPERATIONS = tuple(
+    replace(operation, status="IMPLEMENTED")
+    if operation.id in IMPLEMENTED_BUSINESS_IDS else operation
+    for operation in OPERATIONS
+)
+
 
 def get_operation(operation_id: str) -> Operation | None:
     return next((item for item in OPERATIONS if item.id == operation_id), None)

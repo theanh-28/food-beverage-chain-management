@@ -53,15 +53,6 @@ def acceptance(database_url, monkeypatch):
             monkeypatch.setattr(connection, "settings", test_settings)
             monkeypatch.setattr(api_operations, "settings", test_settings)
             monkeypatch.setattr(api_system, "settings", test_settings)
-            monkeypatch.setattr(
-                registry,
-                "OPERATIONS",
-                tuple(
-                    replace(operation, status="IMPLEMENTED")
-                    if operation.id in BUSINESS_IDS else operation
-                    for operation in registry.OPERATIONS
-                ),
-            )
             yield TestClient(app), url
         finally:
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema_name)))
@@ -182,7 +173,7 @@ def bootstrap_inventory(call, now_iso, business_day):
     for product_id, lines in recipes.items():
         assert call("inventory.save_recipe", {"product_id": product_id, "lines": lines})[0]["line_count"] == len(lines)
     detail = call("inventory.product_detail", {"product_id": "TP1"})
-    assert {Decimal(str(row["quantity"])) for row in detail} == {Decimal("0.125"), Decimal("0.333")}
+    assert {row["quantity"] for row in detail} == {"0.125", "0.333"}
 
     supplier = {
         "supplier_id": "NCC1", "name": "Nha cung cap", "phone": "0900000002",
@@ -212,7 +203,8 @@ def bootstrap_inventory(call, now_iso, business_day):
     assert [row["receipt_id"] for row in listed] == [receipt_id]
     detail = call("inventory.receipt_detail", {"receipt_id": receipt_id})[0]
     assert len(detail["lines"]) == 2
-    assert Decimal(str(detail["lines"][0]["unit_price"])) == Decimal("1.25")
+    assert detail["lines"][0]["unit_price"] == "1.25"
+    assert detail["lines"][0]["quantity"] == "100.000"
     return receipt_id
 
 
@@ -229,13 +221,14 @@ def test_all_38_business_operations_through_real_backend(acceptance):
     assert call(
         "inventory.update_threshold",
         {"branch_id": "CN1", "ingredient_id": "NL1", "minimum_threshold": "99.000"},
-    )[0]["minimum_threshold"] == 99.0
+    )[0]["minimum_threshold"] == "99.000"
 
     order = call(
         "sales.create_draft",
         {"branch_id": "CN1", "employee_id": "NV1", "sales_channel": "TAI_CHO", "customer": None},
     )[0]
     order_id = order["order_id"]
+    assert order_id == "D0000000000000000001"
     main = call(
         "sales.add_line",
         {"order_id": order_id, "product_id": "SP1", "quantity": 1, "parent_line": None, "note": None},
@@ -251,6 +244,9 @@ def test_all_38_business_operations_through_real_backend(acceptance):
         "sales.update_line",
         {"order_id": order_id, "line_no": parent_line, "quantity": None, "note": "it duong"},
     )[0]
+    assert set(updated_line) == {
+        "order_id", "line_no", "product_id", "quantity", "parent_line", "order_status",
+    }
     assert updated_line["quantity"] == 1 and "note" not in updated_line
     disposable = call(
         "sales.add_line",
@@ -264,7 +260,7 @@ def test_all_38_business_operations_through_real_backend(acceptance):
             "discount_value": "5.25", "customer": {"name": "Khach", "phone": "0909", "delivery_address": None},
         },
     )[0]
-    assert Decimal(str(updated_order["amount_due"])) == Decimal("14.20")
+    assert updated_order["amount_due"] == "14.20"
     listed = call(
         "sales.list_orders",
         {"branch_id": "CN1", "date_from": business_day, "date_to": business_day, "status": "NHAP"},
@@ -273,11 +269,14 @@ def test_all_38_business_operations_through_real_backend(acceptance):
     assert call("sales.confirm_order", {"order_id": order_id, "employee_id": "NV1"})[0]["order_status"] == "DA_XAC_NHAN"
     detail = call("sales.order_detail", {"order_id": order_id})[0]
     assert len(detail["lines"]) == 2
-    assert next(line for line in detail["lines"] if line["line_no"] == parent_line)["note"] == "it duong"
-    assert Decimal(str(detail["merchandise_amount"])) == Decimal("19.45")
-    assert Decimal(str(detail["amount_due"])) == Decimal("14.20")
+    main_detail = next(line for line in detail["lines"] if line["line_no"] == parent_line)
+    assert main_detail["note"] == "it duong"
+    assert main_detail["quantity"] == 1
+    assert main_detail["unit_price"] == "15.25"
+    assert detail["merchandise_amount"] == "19.45"
+    assert detail["amount_due"] == "14.20"
     paid = call("sales.pay_order", {"order_id": order_id, "payment_method": "TIEN_MAT", "reference": None})[0]
-    assert Decimal(str(paid["amount_due"])) == Decimal("14.20")
+    assert paid["amount_due"] == "14.20"
 
     unchanged = {row["ingredient_id"]: row for row in call("inventory.list_stock", {"branch_id": "CN1"})}
     assert Decimal(str(unchanged["NL1"]["quantity_remaining"])) == Decimal("100.000")
@@ -290,6 +289,7 @@ def test_all_38_business_operations_through_real_backend(acceptance):
     assert Decimal(str(stock["NL2"]["quantity_consumed"])) == Decimal("0.666")
     low = call("inventory.low_stock", {"branch_id": "CN1"})
     assert [row["ingredient_id"] for row in low] == ["NL1"]
+    assert low[0]["below_threshold"] is True
 
     dashboard = call("analytics.dashboard", {"branch_id": "CN1", "date_from": business_day, "date_to": business_day})[0]
     assert Decimal(str(dashboard["revenue"])) == Decimal("14.20")
@@ -322,6 +322,11 @@ def test_api_contract_preview_errors_and_registry_metadata(acceptance, monkeypat
     client, url = acceptance
     operations = [operation for operation in registry.OPERATIONS if operation.id in BUSINESS_IDS]
     assert len(operations) == 38
+    assert all(operation.status == "IMPLEMENTED" for operation in operations)
+    status = client.get("/api/system/status").json()["operations"]
+    business_status = [item for item in status if item["module"] != "system"]
+    assert len(business_status) == 38
+    assert all(item["status"] == "IMPLEMENTED" for item in business_status)
     assert all((ROOT / operation.path).is_file() for operation in operations)
     assert client.get("/api/operations/sales.create_draft").status_code == 405
     assert client.post("/api/operations/not.registered", json={"params": {}}).status_code == 404
@@ -337,7 +342,7 @@ def test_api_contract_preview_errors_and_registry_metadata(acceptance, monkeypat
     assert before.status_code == 501 and before.json()["detail"]["code"] == "PREVIEW_SQL_DISABLED"
 
 
-def test_large_numeric_precision_finding_is_at_json_boundary(acceptance):
+def test_large_numeric_precision_is_preserved_as_decimal_string(acceptance):
     client, url = acceptance
     call, _ = operation_caller(client)
     today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
@@ -366,8 +371,8 @@ def test_large_numeric_precision_finding_is_at_json_boundary(acceptance):
             "SELECT merchandise_amount FROM fn_calculate_order_totals(%s)", (order_id,)
         ).fetchone()[0]
     assert database_total == Decimal("10000999999999899.99")
-    assert Decimal(str(api_total)) != database_total
-    assert isinstance(api_total, float)
+    assert api_total == "10000999999999899.99"
+    assert Decimal(api_total) == database_total
 
 
 def database_url_for(base_url, database):
@@ -377,16 +382,17 @@ def database_url_for(base_url, database):
     return make_conninfo(**values)
 
 
-def test_readiness_currently_cannot_distinguish_foundation_from_business(database_url, tmp_path, monkeypatch):
+def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path, monkeypatch):
     admin_values = conninfo_to_dict(database_url)
     admin_values.pop("options", None)
     admin_url = make_conninfo(**admin_values)
+    empty_name = "ready_empty_" + uuid4().hex
     foundation_name = "ready_foundation_" + uuid4().hex
     business_name = "ready_business_" + uuid4().hex
     foundation_url = database_url_for(database_url, foundation_name)
     business_url = database_url_for(database_url, business_name)
     with psycopg.connect(admin_url, autocommit=True) as admin:
-        for name in (foundation_name, business_name):
+        for name in (empty_name, foundation_name, business_name):
             admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         try:
             foundation_dir = tmp_path / "foundation"
@@ -398,6 +404,12 @@ def test_readiness_currently_cannot_distinguish_foundation_from_business(databas
             run_migrations(business_url)
 
             client = TestClient(app)
+            empty_settings = replace(app_settings, database_url=database_url_for(database_url, empty_name), app_mode="database")
+            monkeypatch.setattr(connection, "settings", empty_settings)
+            monkeypatch.setattr(api_system, "settings", empty_settings)
+            empty_ready = client.get("/ready")
+            assert empty_ready.status_code == 503
+            assert empty_ready.json()["detail"]["code"] == "SCHEMA_INCOMPLETE"
             foundation_settings = replace(app_settings, database_url=foundation_url, app_mode="database")
             monkeypatch.setattr(connection, "settings", foundation_settings)
             monkeypatch.setattr(api_system, "settings", foundation_settings)
@@ -406,8 +418,10 @@ def test_readiness_currently_cannot_distinguish_foundation_from_business(databas
             monkeypatch.setattr(connection, "settings", business_settings)
             monkeypatch.setattr(api_system, "settings", business_settings)
             business_ready = client.get("/ready")
-            assert foundation_ready.status_code == business_ready.status_code == 200
-            assert foundation_ready.json() == business_ready.json()
+            assert foundation_ready.status_code == 503
+            assert foundation_ready.json()["detail"]["code"] == "BUSINESS_SCHEMA_INCOMPLETE"
+            assert business_ready.status_code == 200
+            assert business_ready.json() == {"status": "ready", "database": "connected", "business_table_count": 13}
 
             unavailable = replace(app_settings, database_url="postgresql://x:x@127.0.0.1:1/x", app_mode="database")
             monkeypatch.setattr(connection, "settings", unavailable)
@@ -417,5 +431,38 @@ def test_readiness_currently_cannot_distinguish_foundation_from_business(databas
             monkeypatch.setattr(api_system, "settings", preview)
             assert client.get("/ready").json() == {"status": "preview", "database": "not_used"}
         finally:
-            for name in (foundation_name, business_name):
+            for name in (empty_name, foundation_name, business_name):
                 admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "DROP FUNCTION fn_sales_change_status(text,text,text)",
+        "DROP VIEW vw_inventory_stock",
+        "ALTER TABLE dong_don DISABLE TRIGGER trg_inventory_require_recipe",
+        "DROP SEQUENCE seq_sales_order_id",
+        "UPDATE schema_migrations SET checksum='invalid' WHERE name='004_install_business_objects.sql'",
+    ],
+)
+def test_readiness_rejects_incomplete_business_schema(acceptance, mutation):
+    client, url = acceptance
+    with psycopg.connect(url) as conn:
+        conn.execute(mutation)
+        conn.commit()
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "BUSINESS_SCHEMA_INCOMPLETE"
+
+
+def test_readiness_does_not_accept_object_from_another_schema(acceptance):
+    client, url = acceptance
+    sibling = "sibling_" + uuid4().hex
+    with psycopg.connect(url) as conn:
+        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(sibling)))
+        conn.execute(sql.SQL("CREATE FUNCTION {}.fn_sales_change_status(text,text,text) RETURNS void LANGUAGE sql AS 'SELECT'").format(sql.Identifier(sibling)))
+        conn.execute("DROP FUNCTION fn_sales_change_status(text,text,text)")
+        conn.commit()
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "BUSINESS_SCHEMA_INCOMPLETE"

@@ -9,7 +9,7 @@ def test_status_metadata_is_json_safe_and_complete():
     payload = response.json()
     business = [item for item in payload["operations"] if item["module"] != "system"]
     assert len(business) == 38
-    assert {item["status"] for item in business} <= {"PENDING", "IMPLEMENTED"}
+    assert {item["status"] for item in business} == {"IMPLEMENTED"}
     create_draft = next(item for item in business if item["id"] == "sales.create_draft")
     branch_id = next(item for item in create_draft["params"] if item["name"] == "branch_id")
     assert branch_id == {"name": "branch_id", "type": "string", "required": True, "nullable": False, "has_default": False, "default": None}
