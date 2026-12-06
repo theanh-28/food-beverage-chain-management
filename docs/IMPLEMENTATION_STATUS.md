@@ -237,3 +237,11 @@ Danh sách dưới đây ghi lại rủi ro **trước khi có migration 004**; 
 - B01 và B08 đã được leader duyệt và triển khai/document hóa ở checkpoint migration 005; bản sao database triển khai phải qua preflight trước khi áp dụng.
 - Thực hiện backup/rehearsal trên bản sao dữ liệu triển khai và xử lý mọi preflight blocker qua phê duyệt riêng trước khi chạy database thật.
 - Database chính chưa được áp dụng migration 004–005; checkpoint này chỉ xác nhận trên môi trường PostgreSQL cách ly.
+# M5A — MVP frontend correctness (2026-12-06)
+
+- MVP-F01: form tạo đơn nháp hiện thông tin khách khi chọn giao hàng, kiểm tra giá trị sau trim, gửi payload rõ ràng và đọc lại đơn qua API. Hai kênh còn lại gửi `customer: null`.
+- MVP-F02: editor giữ `orderId` và `lineNo` tại lúc mở; đổi đơn hoặc đóng editor xóa state; submit từ chối editor không còn hợp lệ. Mutation dùng định danh đã giữ và chỉ đọc lại chi tiết nếu đơn đó vẫn được chọn.
+- MVP-F03: phiếu nhập hiển thị giờ Việt Nam, tạo mặc định bằng `Asia/Ho_Chi_Minh` và gửi thời gian với offset `+07:00`.
+- File: `app/templates/workflow.html`, `app/static/js/workflow.js`, `tests/workflow_frontend.test.cjs`, tài liệu này.
+- Kiểm thử JavaScript: `node --test tests/workflow_frontend.test.cjs` — 4/4 pass; `node --check` cho ba file JavaScript và `git diff --check` pass. Kiểm tra hai mã đơn A/B bằng test editor và payload mutation.
+- Đây là checkpoint chờ CI, chưa phải nghiệm thu M5A. Browser thật và PostgreSQL cách ly: NOT_RUN. `uv run --locked pytest -q` và `uv run --locked ruff check .` chưa chạy thành công vì Application Control chặn interpreter `.venv`; Docker CLI có nhưng daemon không chạy, nên `/ready` thử nghiệm cũng NOT_RUN. Push checkpoint được AI Architect cho phép để lấy bằng chứng CI; kết quả CI cần ghi nhận sau push.
