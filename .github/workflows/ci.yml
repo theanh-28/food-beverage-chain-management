@@ -20,3 +20,5 @@ jobs:
       - run: uv run --locked python scripts/migrate.py
       - run: uv run --locked ruff check .
       - run: uv run --locked pytest -q
+      - run: node --test tests/workflow_frontend.test.cjs
+      - run: uv run --locked python scripts/mvp_acceptance.py
