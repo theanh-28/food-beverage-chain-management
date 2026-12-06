@@ -1,4 +1,6 @@
 -- hr.management_tree (R3, B03): trả cây từ nhân viên được chọn, hoặc từ mọi gốc khi mã là NULL.
+-- Input: employee_id?. Output: employee_id, manager_id, depth, path; chỉ đọc.
+-- Recursive CTE bắt đầu từ nút gốc rồi đi theo FK tự tham chiếu ma_nv_cap_tren.
 WITH RECURSIVE tree(employee_id, manager_id, depth, path) AS (
     -- Mỗi gốc có depth=0 và path bắt đầu bằng mã của chính nó.
     SELECT employee_id, manager_id, 0, ARRAY[employee_id::text]

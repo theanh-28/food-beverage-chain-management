@@ -1,4 +1,5 @@
 -- R6-R10/B06-B11: trả một header đơn cùng customer, tổng tiền và lines JSON; không ghi dữ liệu.
+-- Input: order_id. Output: header, tổng tiền, customer và các dòng theo giá chốt.
 -- Topping được nối theo (ma_don, so_dong_cha), bảo đảm chỉ tham chiếu dòng cùng đơn.
 SELECT
     dh.ma_don AS order_id,

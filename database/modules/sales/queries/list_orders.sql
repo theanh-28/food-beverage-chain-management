@@ -1,4 +1,6 @@
 -- R6/R15: đọc danh sách đơn theo chi nhánh, ngày Việt Nam và trạng thái; không ghi dữ liệu.
+-- Input: branch_id?, date_from?, date_to?, status?. Output: header/trạng thái đơn.
+-- Bộ lọc cuối ngày dùng cận trên nửa mở để bao gồm mọi thời điểm trong ngày.
 -- Filter optional được ép kiểu ngay lần tham chiếu đầu để Psycopg bind NULL không mơ hồ.
 SELECT
     dh.ma_don AS order_id,

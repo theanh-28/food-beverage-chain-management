@@ -1,4 +1,6 @@
 -- analytics.dashboard (R15): trả một dòng tổng quan. NULL bỏ giới hạn tương ứng.
+-- Input: branch_id?, date_from?, date_to?. Output: doanh thu, số đơn đã trả,
+-- số cặp dưới ngưỡng và sản phẩm bán chạy nhất; chỉ đọc view/function HR/Inventory/Sales.
 -- Ngày bán lấy theo thời điểm thanh toán tại Việt Nam.
 WITH payments AS (
     -- Sales cung cấp số phải trả chính thức của mỗi đơn.
