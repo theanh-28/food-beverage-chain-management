@@ -54,6 +54,7 @@ def main():
             print("BROWSER dashboard/employees/products: PASS")
 
             page.goto(BASE + "/inventory")
+            expect(page.locator("#supplier-list")).to_contain_text("NCC_DEMO_1")
             page.locator('[data-section="receipts"]').click()
             page.locator('[data-action="new-receipt"]').click()
             form = page.locator("#workflow-form")
