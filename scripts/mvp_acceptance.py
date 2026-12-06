@@ -1,6 +1,7 @@
 """Run reproducible MVP evidence in an isolated PostgreSQL CI schema."""
 
 from decimal import Decimal
+from datetime import date, timedelta
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
@@ -107,6 +108,36 @@ def main():
                 assert Decimal(dashboard["revenue"]) == revenue
                 print(f"PAID/REVENUE: PASS paid={paid} independent_revenue={revenue}")
 
+                billed = connection.execute("""
+                    WITH amounts AS (SELECT ma_don, sum(so_luong*don_gia_chot) amount FROM dong_don GROUP BY ma_don)
+                    SELECT (d.thoi_diem_tt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date,
+                           d.ma_cn, d.kenh_ban,
+                           CASE WHEN d.loai_giam='PHAN_TRAM' THEN a.amount-round(a.amount*d.gia_tri_giam/100,2)
+                                WHEN d.loai_giam='SO_TIEN' THEN a.amount-d.gia_tri_giam ELSE a.amount END
+                    FROM don_hang d JOIN amounts a USING(ma_don)
+                    WHERE d.trang_thai_tt='DA_THANH_TOAN'
+                """).fetchall()
+                first_day, last_day = min(r[0] for r in billed), max(r[0] for r in billed)
+                for grouping, column in (("day", 0), ("branch", 1), ("sales_channel", 2)):
+                    expected = {}
+                    for row in billed:
+                        expected[row[column]] = expected.get(row[column], Decimal(0)) + row[3]
+                    actual = operation(client, "analytics.revenue", {"date_from": first_day.isoformat(), "date_to": last_day.isoformat(), "group_by": grouping})
+                    key = {"day": "period", "branch": "branch_id", "sales_channel": "sales_channel"}[grouping]
+                    assert {r[key]: Decimal(r["revenue"]) for r in actual} == {
+                        k.isoformat() if hasattr(k, "isoformat") else k: v for k, v in expected.items()
+                    }, grouping
+                    print(f"REVENUE {grouping}: PASS groups={len(expected)}")
+
+                top_expected = connection.execute("""
+                    SELECT l.ma_sp, sum(l.so_luong), sum(l.so_luong*l.don_gia_chot)
+                    FROM don_hang d JOIN dong_don l USING(ma_don)
+                    WHERE d.trang_thai_tt='DA_THANH_TOAN' GROUP BY l.ma_sp
+                """).fetchall()
+                top_actual = operation(client, "analytics.top_products")
+                assert {(r["product_id"], int(r["quantity_sold"]), Decimal(r["merchandise_amount"])) for r in top_actual} == set(top_expected)
+                print(f"TOP PRODUCTS: PASS products={len(top_expected)}")
+
                 independent = connection.execute("""
                     WITH received AS (
                         SELECT p.ma_cn, l.ma_nl, sum(l.so_luong_nhap) AS qty
@@ -130,6 +161,13 @@ def main():
                 for branch, ingredient, received, consumed, remaining in independent:
                     row = stock[(branch, ingredient)]
                     assert (Decimal(row["quantity_received"]), Decimal(row["quantity_consumed"]), Decimal(row["quantity_remaining"])) == (received, consumed, remaining), (branch, ingredient, row)
+                totals = tuple(sum(row[index] for row in independent) for index in (2, 3, 4))
+                flow = operation(client, "analytics.inventory_flow")
+                assert (sum(Decimal(r["received"]) for r in flow), sum(Decimal(r["consumed"]) for r in flow), sum(Decimal(r["remaining"]) for r in flow)) == totals
+                future = (date.today() + timedelta(days=2)).isoformat()
+                future_flow = operation(client, "analytics.inventory_flow", {"date_from": future})
+                assert all(Decimal(r["received"]) == 0 and Decimal(r["consumed"]) == 0 for r in future_flow)
+                assert sum(Decimal(r["remaining"]) for r in future_flow) == totals[2]
                 low = scalar(connection, """
                     SELECT count(*) FROM ton t JOIN (
                       SELECT b.ma_cn, i.ma_nl, coalesce(r.qty,0)-coalesce(c.qty,0) AS remaining
@@ -139,7 +177,7 @@ def main():
                     ) s USING(ma_cn,ma_nl) WHERE s.remaining<t.nguong_toi_thieu
                 """)
                 assert low == int(dashboard["low_stock_count"]) == len(operation(client, "inventory.low_stock"))
-                print(f"STOCK: PASS {len(stock)} branch/ingredient pairs; low={low}")
+                print(f"STOCK/FLOW: PASS {len(stock)} branch/ingredient pairs; received={totals[0]} consumed={totals[1]} remaining={totals[2]} low={low}")
 
                 missing_recipe = scalar(connection, "SELECT count(*) FROM dong_don d WHERE NOT EXISTS (SELECT 1 FROM cong_thuc c WHERE c.ma_sp=d.ma_sp)")
                 invalid_topping = scalar(connection, """
