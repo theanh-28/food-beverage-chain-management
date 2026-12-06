@@ -150,7 +150,7 @@ def main():
                         WHERE d.trang_thai_don='HOAN_TAT'
                         GROUP BY d.ma_cn, c.ma_nl
                     )
-                    SELECT b.ma_cn, i.ma_nl, coalesce(r.qty,0), coalesce(c.qty,0),
+                    SELECT b.ma_cn, i.ma_nl, i.don_vi_tinh, coalesce(r.qty,0), coalesce(c.qty,0),
                            coalesce(r.qty,0)-coalesce(c.qty,0)
                     FROM chi_nhanh b CROSS JOIN nguyen_lieu i
                     LEFT JOIN received r ON r.ma_cn=b.ma_cn AND r.ma_nl=i.ma_nl
@@ -158,26 +158,40 @@ def main():
                 """).fetchall()
                 stock = {(r["branch_id"], r["ingredient_id"]): r for r in operation(client, "inventory.list_stock")}
                 assert len(stock) == len(independent)
-                for branch, ingredient, received, consumed, remaining in independent:
+                for branch, ingredient, unit, received, consumed, remaining in independent:
                     row = stock[(branch, ingredient)]
+                    assert row["unit"] == unit
                     assert (Decimal(row["quantity_received"]), Decimal(row["quantity_consumed"]), Decimal(row["quantity_remaining"])) == (received, consumed, remaining), (branch, ingredient, row)
-                totals = tuple(sum(row[index] for row in independent) for index in (2, 3, 4))
+                expected_flow = {}
+                for _, ingredient, unit, received, consumed, remaining in independent:
+                    key = (ingredient, unit)
+                    old = expected_flow.get(key, (Decimal(0), Decimal(0), Decimal(0)))
+                    expected_flow[key] = tuple(a + b for a, b in zip(old, (received, consumed, remaining)))
                 flow = operation(client, "analytics.inventory_flow")
-                assert (sum(Decimal(r["received"]) for r in flow), sum(Decimal(r["consumed"]) for r in flow), sum(Decimal(r["remaining"]) for r in flow)) == totals
+                actual_flow = {(r["ingredient_id"], r["unit"]): (Decimal(r["received"]), Decimal(r["consumed"]), Decimal(r["remaining"])) for r in flow}
+                assert actual_flow == expected_flow, (actual_flow, expected_flow)
                 future = (date.today() + timedelta(days=2)).isoformat()
                 future_flow = operation(client, "analytics.inventory_flow", {"date_from": future})
-                assert all(Decimal(r["received"]) == 0 and Decimal(r["consumed"]) == 0 for r in future_flow)
-                assert sum(Decimal(r["remaining"]) for r in future_flow) == totals[2]
+                assert {(r["ingredient_id"], r["unit"]): (Decimal(r["received"]), Decimal(r["consumed"]), Decimal(r["remaining"])) for r in future_flow} == {
+                    key: (Decimal(0), Decimal(0), value[2]) for key, value in expected_flow.items()
+                }
                 low = scalar(connection, """
-                    SELECT count(*) FROM ton t JOIN (
+                    SELECT count(*) FROM (
                       SELECT b.ma_cn, i.ma_nl, coalesce(r.qty,0)-coalesce(c.qty,0) AS remaining
                       FROM chi_nhanh b CROSS JOIN nguyen_lieu i
                       LEFT JOIN (SELECT p.ma_cn,l.ma_nl,sum(l.so_luong_nhap) qty FROM phieu_nhap p JOIN chi_tiet_nhap l USING(so_phieu) GROUP BY 1,2) r ON r.ma_cn=b.ma_cn AND r.ma_nl=i.ma_nl
                       LEFT JOIN (SELECT d.ma_cn,x.ma_nl,sum(l.so_luong*x.dinh_luong) qty FROM don_hang d JOIN dong_don l USING(ma_don) JOIN cong_thuc x ON x.ma_sp=l.ma_sp WHERE d.trang_thai_don='HOAN_TAT' GROUP BY 1,2) c ON c.ma_cn=b.ma_cn AND c.ma_nl=i.ma_nl
-                    ) s USING(ma_cn,ma_nl) WHERE s.remaining<t.nguong_toi_thieu
+                    ) s LEFT JOIN ton t USING(ma_cn,ma_nl) WHERE s.remaining<coalesce(t.nguong_toi_thieu,0)
                 """)
                 assert low == int(dashboard["low_stock_count"]) == len(operation(client, "inventory.low_stock"))
-                print(f"STOCK/FLOW: PASS {len(stock)} branch/ingredient pairs; received={totals[0]} consumed={totals[1]} remaining={totals[2]} low={low}")
+                by_unit = {}
+                for (_, unit), values in expected_flow.items():
+                    old = by_unit.get(unit, (Decimal(0), Decimal(0), Decimal(0)))
+                    by_unit[unit] = tuple(a + b for a, b in zip(old, values))
+                print(f"STOCK/FLOW: PASS {len(stock)} branch/ingredient pairs; {len(expected_flow)} ingredients; by_unit={by_unit}; low={low}")
+                for ingredient in ("NL_DEMO_01", "NL_DEMO_04"):
+                    key = next(key for key in expected_flow if key[0] == ingredient)
+                    print(f"INGREDIENT {key}: received/consumed/remaining={expected_flow[key]}")
 
                 missing_recipe = scalar(connection, "SELECT count(*) FROM dong_don d WHERE NOT EXISTS (SELECT 1 FROM cong_thuc c WHERE c.ma_sp=d.ma_sp)")
                 invalid_topping = scalar(connection, """
@@ -199,7 +213,7 @@ def main():
                 explain(connection, "orders", "SELECT * FROM don_hang WHERE ma_cn=%s AND thoi_diem_tao >= now()-interval '30 days' ORDER BY thoi_diem_tao DESC", ("CN_DEMO_1",))
                 explain(connection, "order_detail", "SELECT * FROM don_hang d JOIN dong_don l USING(ma_don) WHERE d.ma_don=%s", ("DEMO0001",))
                 explain(connection, "stock", "SELECT * FROM vw_inventory_stock WHERE branch_id=%s", ("CN_DEMO_1",))
-                explain(connection, "revenue", "SELECT date(thoi_diem_tt AT TIME ZONE 'Asia/Ho_Chi_Minh'),ma_cn,sum(l.so_luong*l.don_gia_chot) FROM don_hang d JOIN dong_don l USING(ma_don) WHERE trang_thai_tt='DA_THANH_TOAN' GROUP BY 1,2", ())
+                explain(connection, "merchandise_before_discount", "SELECT date(thoi_diem_tt AT TIME ZONE 'Asia/Ho_Chi_Minh'),ma_cn,sum(l.so_luong*l.don_gia_chot) FROM don_hang d JOIN dong_don l USING(ma_don) WHERE trang_thai_tt='DA_THANH_TOAN' GROUP BY 1,2", ())
                 explain(connection, "management_tree", (ROOT / "database/modules/hr_analytics/queries/management_tree.sql").read_text(encoding="utf-8"), {"employee_id": None})
             print("MVP SQL ACCEPTANCE: PASS")
         finally:
