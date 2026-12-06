@@ -26,6 +26,7 @@
         {% if mode == 'preview' %}<div class="alert alert-warning"><strong>PREVIEW MODE – DỮ LIỆU MINH HỌA.</strong> Không kết nối PostgreSQL và không giả lập ghi nghiệp vụ.</div>{% endif %}
         <div id="notice" class="alert d-none" role="alert"></div>
 
+        {# Các form ở trang này chỉ gọi operation đã đăng ký; không nhận SQL tự do. #}
         {% if page == 'dashboard' or page == 'analytics' %}
         <section class="card mb-3"><div class="card-body"><form class="row g-2 operation-form" data-operation="analytics.dashboard"><div class="col-md-3"><label class="form-label">Chi nhánh</label><input name="branch_id" class="form-control"></div><div class="col-md-3"><label class="form-label">Từ ngày</label><input name="date_from" type="date" class="form-control"></div><div class="col-md-3"><label class="form-label">Đến ngày</label><input name="date_to" type="date" class="form-control"></div><div class="col-md-3 align-self-end"><button class="btn btn-primary">Tải số liệu</button></div></form></div></section>
         <div class="row g-3 mb-3">{% for item in ['Doanh thu','Số đơn','Dưới ngưỡng','Sản phẩm bán chạy'] %}<div class="col-md-3"><div class="card metric"><div class="card-body"><small>{{ item }}</small><div class="h4 mb-0">Chờ SQL</div></div></div></div>{% endfor %}</div>

@@ -1,3 +1,5 @@
+"""Cổng API chung: Registry quyết định operation, SQL thực hiện nghiệp vụ."""
+
 import logging
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -25,6 +27,9 @@ class OperationRequest(BaseModel):
 
 
 def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Kiểm contract, chuyển kiểu và ánh xạ lỗi SQL cho một operation đã đăng ký."""
+
+    # Không nhận SQL tự do: tên operation phải nằm trong allowlist Registry.
     operation = get_operation(operation_id)
     if operation is None:
         raise HTTPException(404, {"code": "OPERATION_NOT_FOUND", "message": "Không tìm thấy SQL operation đã đăng ký."})
@@ -33,6 +38,7 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     if settings.app_mode == "preview":
         raise HTTPException(501, {"code": "PREVIEW_SQL_DISABLED", "message": "Preview Mode không thực thi SQL hoặc thao tác ghi.", "operation": operation_id})
     supplied = dict(params)
+    # Default chỉ áp dụng khi key vắng; NULL tường minh đi qua kiểm nullable.
     for spec in operation.params:
         if spec.name not in supplied and spec.default is not MISSING:
             supplied[spec.name] = spec.default
@@ -43,6 +49,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     if unknown:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Có tham số không thuộc contract.", "fields": sorted(unknown)})
     adapted = dict(supplied)
+    # Ép kiểu ở biên API trước khi Psycopg bind. bool không được coi là integer,
+    # dù Python định nghĩa bool là lớp con của int.
     for spec in operation.params:
         value = supplied.get(spec.name)
         if value is None:
@@ -55,6 +63,7 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         if spec.type == "integer" and not -(2**31) <= value <= 2**31 - 1:
             raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Tham số {spec.name} vượt miền integer 32-bit.", "fields": [spec.name]})
         try:
+            # Decimal lấy từ chuỗi để không cộng thêm sai số float khi gửi SQL.
             if spec.type == "decimal":
                 adapted[spec.name] = Decimal(str(value))
                 if not adapted[spec.name].is_finite():
@@ -71,6 +80,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
             raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Giá trị {spec.name} không hợp lệ.", "fields": [spec.name]}) from exc
     try:
         return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, adapted)}
+    # Constraint nền có mã phản hồi riêng; RAISE EXCEPTION trong function là lỗi
+    # nghiệp vụ. Lỗi kết nối/cấu hình không được trình bày như yêu cầu sai.
     except SqlConfigurationError as exc:
         logger.exception("Lỗi cấu hình operation %s", operation_id)
         raise HTTPException(500, {"code": "SQL_CONFIGURATION_ERROR", "message": "Cấu hình SQL operation không hợp lệ.", "operation": operation_id}) from exc
@@ -96,11 +107,15 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
 
 @router.post("/api/operations/{operation_id}")
 def execute_operation(operation_id: str, request: OperationRequest):
+    """POST cho query và mutation; body chỉ chứa các tham số của operation."""
+
     return run_registered_operation(operation_id, request.params)
 
 
 @router.get("/api/operations/{operation_id}")
 def execute_query_operation(operation_id: str):
+    """GET chỉ mở cho query được đánh dấu allow_get trong Registry."""
+
     operation = get_operation(operation_id)
     if operation is None:
         raise HTTPException(404, {"code": "OPERATION_NOT_FOUND", "message": "Không tìm thấy SQL operation đã đăng ký."})

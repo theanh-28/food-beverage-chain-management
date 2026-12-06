@@ -1,3 +1,4 @@
+/* Khung trang và điều hướng dùng chung cho mọi module. */
 body { background: #f5f7fb; color: #243348; }
 .app-shell { display: flex; min-height: 100vh; }
 .sidebar { width: 250px; flex: 0 0 250px; background: #16263e; color: #fff; }

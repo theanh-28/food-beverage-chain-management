@@ -1,25 +1,36 @@
 <!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ title }} | F&B Chain</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="/static/css/app.css" rel="stylesheet">
 </head>
 <body data-mode="{{ mode }}" data-page="{{ page }}">
 <div class="app-shell">
-  <aside class="sidebar p-3"><h1 class="h5 mb-1">F&B Chain</h1><p class="small text-white-50">Quản lý chuỗi</p>
+  <aside class="sidebar p-3">
+    <h1 class="h5 mb-1">F&B Chain</h1>
+    <p class="small text-white-50">Quản lý chuỗi</p>
     <nav class="nav flex-column" aria-label="Điều hướng chính">
+      {# Các route trang nằm trong PAGES ở app/main.py. #}
       {% for key, label in [('dashboard','Tổng quan'),('sales','Bán hàng'),('orders','Đơn hàng'),('products','Sản phẩm và nguyên liệu'),('inventory','Nhập hàng và tồn kho'),('employees','Chi nhánh và nhân sự'),('analytics','Thống kê'),('sql-status','Trạng thái SQL')] %}
-      <a class="nav-link {% if page == key %}active{% endif %}" href="/{{ '' if key == 'dashboard' else key }}">{{ label }}</a>{% endfor %}
+      <a class="nav-link {% if page == key %}active{% endif %}" href="/{{ '' if key == 'dashboard' else key }}">{{ label }}</a>
+      {% endfor %}
     </nav>
   </aside>
   <main class="content p-4">
-    <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4"><h2 class="h3 mb-0">{{ title }}</h2><span id="connection-status" class="badge text-bg-secondary">Đang kiểm tra kết nối</span></header>
-    {% if mode == 'preview' %}<div class="alert alert-warning">Preview Mode: không kết nối PostgreSQL, không ghi dữ liệu nghiệp vụ.</div>{% endif %}
+    <header class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+      <h2 class="h3 mb-0">{{ title }}</h2>
+      <span id="connection-status" class="badge text-bg-secondary">Đang kiểm tra kết nối</span>
+    </header>
+    {% if mode == 'preview' %}
+    <div class="alert alert-warning">Preview Mode: không kết nối PostgreSQL, không ghi dữ liệu nghiệp vụ.</div>
+    {% endif %}
     <div id="notice" class="alert d-none" role="alert" aria-live="polite"></div>
     {% block content %}{% endblock %}
   </main>
 </div>
 {% block scripts %}{% endblock %}
-</body></html>
+</body>
+</html>

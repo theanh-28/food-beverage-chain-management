@@ -1,3 +1,5 @@
+"""Health, readiness, trạng thái Registry và metadata schema của ứng dụng."""
+
 import logging
 from hashlib import sha256
 from pathlib import Path
@@ -53,11 +55,16 @@ BUSINESS_SEQUENCES = {"seq_inventory_receipt", "seq_sales_order_id"}
 
 @router.get("/health")
 def health() -> dict[str, str]:
+    """Liveness của tiến trình; không chứng minh database đã sẵn sàng."""
+
     return {"status": "ok", "mode": settings.app_mode}
 
 
 @router.get("/ready")
 def ready() -> dict[str, str | int]:
+    """Xác minh 13 bảng, lịch sử checksum và object nghiệp vụ cần cho MVP."""
+
+    # Preview Mode không kết nối PostgreSQL; trạng thái preview không phải ready.
     if settings.app_mode == "preview":
         return {"status": "preview", "database": "not_used"}
     try:
@@ -69,12 +76,16 @@ def ready() -> dict[str, str | int]:
         missing = BUSINESS_TABLES - {row["table_name"] for row in rows}
         if missing:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
+        # So file migration với schema_migrations để phát hiện DB cài thiếu
+        # hoặc source migration bị sửa sau khi áp dụng.
         for path in (MIGRATION_004, MIGRATION_005):
             migration = executor.execute_technical(
                 "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)
             )
             if len(migration) != 1 or migration[0]["checksum"] != sha256(path.read_bytes()).hexdigest():
                 raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Migration nghiệp vụ chưa sẵn sàng."})
+        # Signature function phân biệt overload; view/sequence/trigger và tám
+        # CHECK mã định danh được kiểm độc lập thay vì chỉ đếm số lượng object.
         functions = executor.execute_technical(
             "SELECT p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS identity "
             "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=current_schema()"
@@ -124,11 +135,15 @@ def ready() -> dict[str, str | int]:
 
 @router.get("/api/system/status")
 def status() -> dict:
+    """Công bố status IMPLEMENTED/PENDING của Registry, không truy cập DB."""
+
     return {"mode": settings.app_mode, "operations": operation_data()}
 
 
 @router.get("/api/system/schema")
 def schema() -> dict:
+    """Đọc danh sách bảng qua technical operation đã đăng ký."""
+
     if settings.app_mode == "preview":
         return {"mode": "preview", "tables": []}
     try:

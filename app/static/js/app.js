@@ -1,3 +1,4 @@
+// Trang SQL status hiển thị metadata và kết quả operation, không tự suy diễn nghiệp vụ.
 const notice = document.querySelector("#notice");
 const resultTable = document.querySelector("#result-table");
 const emptyState = document.querySelector("#empty-state");
@@ -17,13 +18,21 @@ function clearResults(message = "Đang chờ kết quả từ API.") {
 
 function appendCell(row, value, header = false) {
   const cell = document.createElement(header ? "th" : "td");
-  cell.textContent = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+  cell.textContent =
+    value == null
+      ? ""
+      : typeof value === "object"
+        ? JSON.stringify(value)
+        : String(value);
   row.append(cell);
 }
 
 function renderRows(rows) {
   clearResults();
-  if (!rows.length) { emptyState.textContent = "Operation đã chạy nhưng không trả dòng dữ liệu."; return; }
+  if (!rows.length) {
+    emptyState.textContent = "Operation đã chạy nhưng không trả dòng dữ liệu.";
+    return;
+  }
   const columns = Object.keys(rows[0]);
   const heading = document.createElement("tr");
   columns.forEach((column) => appendCell(heading, column, true));
@@ -38,6 +47,7 @@ function renderRows(rows) {
 }
 
 function convertField(field) {
+  // Parse theo kiểu Registry đã gắn vào form; giá trị rỗng là NULL tường minh.
   const value = field.value.trim();
   if (value === "") return null;
   if (field.dataset.type === "integer") {
@@ -52,7 +62,8 @@ function convertField(field) {
   }
   if (field.dataset.type === "decimal") return value;
   if (field.dataset.type === "boolean") {
-    if (value !== "true" && value !== "false") throw new Error("Boolean phải là true hoặc false");
+    if (value !== "true" && value !== "false")
+      throw new Error("Boolean phải là true hoặc false");
     return value === "true";
   }
   if (field.dataset.type === "json" || field.dataset.type === "lines") {
@@ -66,9 +77,12 @@ function convertField(field) {
 }
 
 function formParams(form) {
-  return Object.fromEntries([...form.elements]
-    .filter((field) => field.name && !field.disabled)
-    .map((field) => [field.name, convertField(field)]));
+  // Bỏ trường disabled để không gửi tham số ngoài form đang hoạt động.
+  return Object.fromEntries(
+    [...form.elements]
+      .filter((field) => field.name && !field.disabled)
+      .map((field) => [field.name, convertField(field)]),
+  );
 }
 
 async function checkReady() {
@@ -77,7 +91,8 @@ async function checkReady() {
     const response = await fetch("/ready");
     const payload = await response.json();
     if (!response.ok) throw new Error();
-    badge.textContent = payload.status === "ready" ? "PostgreSQL sẵn sàng" : "Preview Mode";
+    badge.textContent =
+      payload.status === "ready" ? "PostgreSQL sẵn sàng" : "Preview Mode";
     badge.className = `badge ${payload.status === "ready" ? "text-bg-success" : "text-bg-warning"}`;
   } catch {
     badge.textContent = "Database chưa sẵn sàng";
@@ -85,32 +100,50 @@ async function checkReady() {
   }
 }
 
-document.querySelectorAll(".operation-form").forEach((form) => form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = form.querySelector("button");
-  const originalLabel = button.textContent;
-  let params;
-  try {
-    params = formParams(form);
-  } catch (error) {
-    clearResults("Dữ liệu nhập không hợp lệ.");
-    showNotice(error.message || "Trường JSON phải có định dạng hợp lệ.", "warning");
-    return;
-  }
-  button.disabled = true;
-  button.textContent = "Đang gửi…";
-  clearResults("Đang thực thi operation…");
-  try {
-    const response = await fetch(`/api/operations/${form.dataset.operation}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ params }) });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.detail?.message || "Không thể thực thi operation");
-    showNotice(`Đã thực thi ${payload.operation}.`, "success");
-    renderRows(payload.rows);
-  } catch (error) {
-    clearResults("Không có kết quả do operation gặp lỗi.");
-    showNotice(error.message, "warning");
-  } finally { button.disabled = false; button.textContent = originalLabel; }
-}));
+document.querySelectorAll(".operation-form").forEach((form) =>
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    const originalLabel = button.textContent;
+    let params;
+    try {
+      params = formParams(form);
+    } catch (error) {
+      clearResults("Dữ liệu nhập không hợp lệ.");
+      showNotice(
+        error.message || "Trường JSON phải có định dạng hợp lệ.",
+        "warning",
+      );
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Đang gửi…";
+    clearResults("Đang thực thi operation…");
+    try {
+      const response = await fetch(
+        `/api/operations/${form.dataset.operation}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ params }),
+        },
+      );
+      const payload = await response.json();
+      if (!response.ok)
+        throw new Error(
+          payload.detail?.message || "Không thể thực thi operation",
+        );
+      showNotice(`Đã thực thi ${payload.operation}.`, "success");
+      renderRows(payload.rows);
+    } catch (error) {
+      clearResults("Không có kết quả do operation gặp lỗi.");
+      showNotice(error.message, "warning");
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  }),
+);
 
 checkReady();
 
@@ -129,16 +162,31 @@ async function setupOperationPicker() {
   const form = document.querySelector("#generated-operation-form");
   const fields = document.querySelector("#generated-fields");
   picker.addEventListener("change", () => {
-    const operation = status.operations.find((item) => item.id === picker.value);
+    const operation = status.operations.find(
+      (item) => item.id === picker.value,
+    );
     fields.replaceChildren();
-    if (!operation) { form.classList.add("d-none"); return; }
+    if (!operation) {
+      form.classList.add("d-none");
+      return;
+    }
     form.dataset.operation = operation.id;
     operation.params.forEach((spec) => {
-      const wrapper = document.createElement("div"); wrapper.className = "col-md-4";
-      const label = document.createElement("label"); label.className = "form-label"; label.textContent = `${spec.name}${spec.required ? " *" : ""}`;
-      const input = document.createElement(spec.type === "json" || spec.type === "lines" ? "textarea" : "input");
-      input.className = "form-control"; input.name = spec.name; input.dataset.type = spec.type; input.required = spec.required; input.placeholder = spec.type;
-      wrapper.append(label, input); fields.append(wrapper);
+      const wrapper = document.createElement("div");
+      wrapper.className = "col-md-4";
+      const label = document.createElement("label");
+      label.className = "form-label";
+      label.textContent = `${spec.name}${spec.required ? " *" : ""}`;
+      const input = document.createElement(
+        spec.type === "json" || spec.type === "lines" ? "textarea" : "input",
+      );
+      input.className = "form-control";
+      input.name = spec.name;
+      input.dataset.type = spec.type;
+      input.required = spec.required;
+      input.placeholder = spec.type;
+      wrapper.append(label, input);
+      fields.append(wrapper);
     });
     form.classList.remove("d-none");
   });
