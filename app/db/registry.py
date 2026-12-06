@@ -297,8 +297,7 @@ OPERATIONS = (
         "database/modules/sales/procedures/confirm_order.sql",
         "Xác nhận đơn.",
     ),
-    register_operation(
-        "sales.pay_order",
+    register_operation("sales.pay_order",
         "sales",
         "Hoàng Hoài Nam",
         "database/modules/sales/procedures/pay_order.sql",
