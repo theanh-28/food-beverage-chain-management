@@ -1,6 +1,5 @@
-"""Kiểm quyền, transaction chi nhánh, cây quản lý, phân ca và báo cáo HR."""
+"""Kiểm quyền, transaction, phân ca, cây quản lý và báo cáo HR trong schema test riêng."""
 
-"""Kiểm tra SQL trong schema riêng, kể cả khi Registry còn chờ leader duyệt."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from time import monotonic, sleep
