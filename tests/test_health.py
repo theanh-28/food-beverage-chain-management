@@ -1,3 +1,5 @@
+"""Kiểm liveness endpoint độc lập với trạng thái PostgreSQL."""
+
 from fastapi.testclient import TestClient
 from app.main import app
 

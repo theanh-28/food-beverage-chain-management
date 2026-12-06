@@ -1,3 +1,5 @@
+"""Cổng API chung: Registry quyết định operation, SQL thực hiện nghiệp vụ."""
+
 import logging
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -19,12 +21,16 @@ router = APIRouter(tags=["Tích hợp SQL"])
 
 
 class OperationRequest(BaseModel):
-    """Payload chung: tên tham số phải trùng placeholder trong contract SQL."""
+    """Dữ liệu gửi lên: tên tham số phải trùng vị trí tham số trong hợp đồng SQL."""
 
     params: dict[str, Any] = Field(default_factory=dict)
 
 
 def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Kiểm tra hợp đồng tham số, chuyển kiểu và ánh xạ lỗi SQL cho một operation đã đăng ký."""
+
+    # Không nhận câu lệnh SQL trực tiếp từ HTTP request.
+    # Chỉ thực thi những operation đã đăng ký trong Registry.
     operation = get_operation(operation_id)
     if operation is None:
         raise HTTPException(404, {"code": "OPERATION_NOT_FOUND", "message": "Không tìm thấy SQL operation đã đăng ký."})
@@ -33,6 +39,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     if settings.app_mode == "preview":
         raise HTTPException(501, {"code": "PREVIEW_SQL_DISABLED", "message": "Preview Mode không thực thi SQL hoặc thao tác ghi.", "operation": operation_id})
     supplied = dict(params)
+    # Phân biệt trường không được truyền vào với trường có giá trị NULL.
+    # Giá trị mặc định chỉ áp dụng khi trường không được truyền; NULL tường minh phải qua kiểm tra nullable.
     for spec in operation.params:
         if spec.name not in supplied and spec.default is not MISSING:
             supplied[spec.name] = spec.default
@@ -43,6 +51,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     if unknown:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Có tham số không thuộc contract.", "fields": sorted(unknown)})
     adapted = dict(supplied)
+    # Ép kiểu ở biên API trước khi Psycopg gắn tham số. bool không được coi là integer,
+    # dù Python định nghĩa bool là lớp con của int.
     for spec in operation.params:
         value = supplied.get(spec.name)
         if value is None:
@@ -55,6 +65,7 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
         if spec.type == "integer" and not -(2**31) <= value <= 2**31 - 1:
             raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Tham số {spec.name} vượt miền integer 32-bit.", "fields": [spec.name]})
         try:
+            # Chuyển số sang Decimal qua chuỗi để tránh sai số dấu phẩy động khi gửi xuống SQL.
             if spec.type == "decimal":
                 adapted[spec.name] = Decimal(str(value))
                 if not adapted[spec.name].is_finite():
@@ -72,6 +83,8 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     try:
         return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, adapted)}
     except SqlConfigurationError as exc:
+        # Ràng buộc nền tảng có mã phản hồi riêng; RAISE EXCEPTION trong function là lỗi
+        # nghiệp vụ. Lỗi kết nối hoặc cấu hình không được báo như lỗi dữ liệu đầu vào.
         logger.exception("Lỗi cấu hình operation %s", operation_id)
         raise HTTPException(500, {"code": "SQL_CONFIGURATION_ERROR", "message": "Cấu hình SQL operation không hợp lệ.", "operation": operation_id}) from exc
     except (UniqueViolation, ForeignKeyViolation) as exc:
@@ -96,11 +109,15 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
 
 @router.post("/api/operations/{operation_id}")
 def execute_operation(operation_id: str, request: OperationRequest):
+    """Nhận yêu cầu POST cho truy vấn và thao tác ghi; thân yêu cầu chỉ chứa tham số của operation."""
+
     return run_registered_operation(operation_id, request.params)
 
 
 @router.get("/api/operations/{operation_id}")
 def execute_query_operation(operation_id: str):
+    """Nhận yêu cầu GET cho các truy vấn được đánh dấu allow_get trong Registry."""
+
     operation = get_operation(operation_id)
     if operation is None:
         raise HTTPException(404, {"code": "OPERATION_NOT_FOUND", "message": "Không tìm thấy SQL operation đã đăng ký."})

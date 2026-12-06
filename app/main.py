@@ -1,3 +1,5 @@
+"""Khởi tạo FastAPI, route SQL và các trang Jinja của MVP."""
+
 import json
 from pathlib import Path
 
@@ -32,6 +34,8 @@ PAGES = {
 @app.get("/", response_class=HTMLResponse)
 @app.get("/{page}", response_class=HTMLResponse)
 def page(request: Request, page: str = "dashboard"):
+    """Chọn template theo nhóm trang; Preview Mode chỉ đọc dữ liệu mẫu."""
+
     if page not in PAGES:
         return HTMLResponse("Không tìm thấy trang", status_code=404)
     preview_data = None

@@ -1,3 +1,5 @@
+"""Kiểm schema nền: số bảng, miền giá, email và index ngày nghiệp vụ."""
+
 import psycopg
 
 def test_foundation_has_13_business_tables(database_url):

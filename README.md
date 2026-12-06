@@ -2,6 +2,10 @@
 
 Nền tảng MVP cho đồ án Cơ sở dữ liệu. PostgreSQL là nguồn dữ liệu chính thức.
 
+Thành viên muốn đọc và trình bày mã nguồn bắt đầu tại
+[Hướng dẫn đọc source](docs/CODE_READING_GUIDE.md), gồm đường dẫn đến bốn bản
+chú giải SQL và các test bảo vệ nghiệp vụ.
+
 > Trạng thái baseline CSDL: **DATABASE_MVP_FROZEN** (migration 001–005, 38 operation đã kích hoạt). Browser smoke trên PostgreSQL CI cách ly đã PASS; database chính chưa được nâng cấp.
 
 PR #10 đã được merge; `main` hiện là branch chính thức của MVP. Không áp dụng migration hay seed vào database chính nếu chưa có kế hoạch triển khai và backup được phê duyệt.

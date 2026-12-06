@@ -1,3 +1,5 @@
+"""Kiểm API từ chối operation chưa triển khai, route lạ và lỗi quyền SQL."""
+
 from fastapi.testclient import TestClient
 
 from app.db import registry

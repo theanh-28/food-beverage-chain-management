@@ -1,4 +1,4 @@
-"""Thực thi SQL đã đăng ký, không nhận SQL tự do từ HTTP request."""
+"""Thực thi SQL đã đăng ký, không nhận SQL tự do từ yêu cầu HTTP."""
 
 from pathlib import Path
 from decimal import Decimal
@@ -12,8 +12,8 @@ from app.db.registry import Operation
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# JSON/JSONB can erase the distinction between an integral decimal and an integer.
-# These paths are the decimal fields explicitly defined by the SQL contracts.
+# JSON/JSONB có thể trả số thập phân nguyên dưới dạng int.
+# Các trường sau vẫn được chuyển thành chuỗi để không mất độ chính xác của Decimal.
 NESTED_DECIMAL_FIELDS = {
     "sales.order_detail": {"lines": {"unit_price"}},
     "inventory.receipt_detail": {"lines": {"quantity", "unit_price"}},
@@ -22,10 +22,14 @@ NESTED_DECIMAL_FIELDS = {
 
 
 def _decimal_text(value: Decimal | int) -> str:
+    """Giữ biểu diễn thập phân khi đưa giá trị SQL vào phản hồi JSON."""
+
     return str(value)
 
 
 def _response_value(value: Any, nested_fields: dict[str, set[str]] | None = None) -> Any:
+    """Chuyển giá trị Decimal lồng trong dòng kết quả và JSONB theo hợp đồng dữ liệu."""
+
     if isinstance(value, Decimal):
         return _decimal_text(value)
     if isinstance(value, list):
@@ -55,17 +59,21 @@ class SqlConfigurationError(ValueError):
 
 
 class SqlExecutor:
+    """Chỉ chạy file SQL đã đăng ký; technical SQL chỉ dành cho route hệ thống."""
+
     def execute_operation(self, operation: Operation, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        """Dùng một transaction kỹ thuật; nghiệp vụ nhiều bước tự định nghĩa contract riêng."""
+        """Gắn tham số và xác nhận một operation; lỗi sẽ hoàn tác giao dịch."""
         sql_path = self._resolve(operation.path)
         statement = sql_path.read_text(encoding="utf-8").strip()
         # Registry quyết định trạng thái; chỉ từ chối file không có câu lệnh nào ngoài comment.
+        # Đây là kiểm tra file rỗng, không phải bộ phân tích SQL hay nơi nhận SQL từ yêu cầu.
         executable = re.sub(r"/\*.*?\*/|--[^\r\n]*", "", statement, flags=re.DOTALL).strip()
         if not executable:
             raise SqlConfigurationError(f"Operation {operation.id} chưa có SQL thực thi hợp lệ")
         with database_connection() as connection:
             try:
                 with connection.cursor(row_factory=dict_row) as cursor:
+                    # Psycopg truyền tham số vào vị trí tham số SQL; không nối trực tiếp dữ liệu vào chuỗi SQL.
                     cursor.execute(statement, params or {})
                     rows = cursor.fetchall() if cursor.description else []
                 connection.commit()
@@ -76,6 +84,8 @@ class SqlExecutor:
                 raise
 
     def execute_technical(self, statement: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+        """Chạy truy vấn siêu dữ liệu cố định do backend cung cấp cho kiểm tra sẵn sàng và schema."""
+
         with database_connection() as connection:
             try:
                 with connection.cursor(row_factory=dict_row) as cursor:
@@ -89,6 +99,8 @@ class SqlExecutor:
 
     @staticmethod
     def _resolve(path: str) -> Path:
+        """Chặn đường dẫn thoát repository trước khi đọc file SQL của Registry."""
+
         sql_path = (ROOT / path).resolve()
         if ROOT not in sql_path.parents or not sql_path.is_file():
             raise SqlConfigurationError("File SQL của operation không tồn tại hoặc nằm ngoài repository")

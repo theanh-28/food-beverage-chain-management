@@ -1,4 +1,4 @@
-"""Run reproducible MVP evidence in an isolated PostgreSQL CI schema."""
+"""Thu bằng chứng MVP trong schema PostgreSQL CI cách ly, không dùng database demo."""
 
 from decimal import Decimal
 from datetime import date, timedelta
@@ -23,22 +23,32 @@ TABLES = {
 
 
 def operation(client, name, params=None):
+    """Gọi API thật để đối chiếu với truy vấn độc lập trên bảng nghiệp vụ."""
+
     response = client.post(f"/api/operations/{name}", json={"params": params or {}})
     assert response.status_code == 200, (name, response.text)
     return response.json()["rows"]
 
 
 def scalar(connection, query, params=()):
+    """Lấy một đại lượng từ SQL đối chứng, không gọi function đang kiểm thử."""
+
     return connection.execute(query, params).fetchone()[0]
 
 
 def explain(connection, label, query, params=()):
+    """Ghi plan và BUFFERS sau ANALYZE; số đo chỉ đại diện dữ liệu seed nhỏ."""
+
     plan = [row[0] for row in connection.execute("EXPLAIN (ANALYZE, BUFFERS) " + query, params)]
     print(f"EXPLAIN {label}: " + " | ".join(plan))
 
 
 def main():
+    """Cài mới, seed hai lần, đối chiếu API/SQL và dọn schema thử nghiệm."""
+
     base_url = os.environ["DATABASE_URL"]
+    # Mỗi lần chạy dùng schema riêng để bài thử ghi dữ liệu không ảnh hưởng bộ thử
+    # hoặc database mẫu đang phục vụ người dùng.
     schema = "mvp_acceptance_" + uuid4().hex
     with psycopg.connect(base_url, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
@@ -138,6 +148,8 @@ def main():
                 assert {(r["product_id"], int(r["quantity_sold"]), Decimal(r["merchandise_amount"])) for r in top_actual} == set(top_expected)
                 print(f"TOP PRODUCTS: PASS products={len(top_expected)}")
 
+                # Đối chứng trực tiếp bảng gốc: không gọi fn_calculate_inventory
+                # hoặc view đang được nghiệm thu. Mỗi cặp giữ nguyên đơn vị.
                 independent = connection.execute("""
                     WITH received AS (
                         SELECT p.ma_cn, l.ma_nl, sum(l.so_luong_nhap) AS qty
@@ -163,6 +175,8 @@ def main():
                     assert row["unit"] == unit
                     assert (Decimal(row["quantity_received"]), Decimal(row["quantity_consumed"]), Decimal(row["quantity_remaining"])) == (received, consumed, remaining), (branch, ingredient, row)
                 expected_flow = {}
+                # Analytics gộp các chi nhánh theo (ingredient_id, unit), không
+                # cộng số lượng của các nguyên liệu/đơn vị khác nhau.
                 for _, ingredient, unit, received, consumed, remaining in independent:
                     key = (ingredient, unit)
                     old = expected_flow.get(key, (Decimal(0), Decimal(0), Decimal(0)))
@@ -171,6 +185,8 @@ def main():
                 actual_flow = {(r["ingredient_id"], r["unit"]): (Decimal(r["received"]), Decimal(r["consumed"]), Decimal(r["remaining"])) for r in flow}
                 assert actual_flow == expected_flow, (actual_flow, expected_flow)
                 future = (date.today() + timedelta(days=2)).isoformat()
+                # Kỳ tương lai không phát sinh nhập/tiêu hao nhưng tồn cuối kỳ
+                # vẫn chứa toàn bộ số dư có trước date_from.
                 future_flow = operation(client, "analytics.inventory_flow", {"date_from": future})
                 assert {(r["ingredient_id"], r["unit"]): (Decimal(r["received"]), Decimal(r["consumed"]), Decimal(r["remaining"])) for r in future_flow} == {
                     key: (Decimal(0), Decimal(0), value[2]) for key, value in expected_flow.items()
@@ -209,6 +225,8 @@ def main():
                 assert (missing_recipe, invalid_topping, inconsistent) == (0, 0, 0)
                 print(f"INTEGRITY: PASS missing_recipe={missing_recipe} invalid_topping={invalid_topping} inconsistent_orders={inconsistent}")
 
+                # Thống kê mới giúp kế hoạch truy vấn phản ánh tập mẫu 60 đơn; EXPLAIN chỉ
+                # mô tả tập nhỏ này, không chứng minh khả năng chịu tải thực tế.
                 connection.execute("ANALYZE")
                 explain(connection, "orders", "SELECT * FROM don_hang WHERE ma_cn=%s AND thoi_diem_tao >= now()-interval '30 days' ORDER BY thoi_diem_tao DESC", ("CN_DEMO_1",))
                 explain(connection, "order_detail", "SELECT * FROM don_hang d JOIN dong_don l USING(ma_don) WHERE d.ma_don=%s", ("DEMO0001",))
@@ -217,6 +235,8 @@ def main():
                 explain(connection, "management_tree", (ROOT / "database/modules/hr_analytics/queries/management_tree.sql").read_text(encoding="utf-8"), {"employee_id": None})
             print("MVP SQL ACCEPTANCE: PASS")
         finally:
+            # Schema tên ngẫu nhiên chỉ chứa dữ liệu của lần chạy này; luôn dọn khi
+            # phép kiểm hoặc API trình duyệt phía trên thất bại.
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 

@@ -1,4 +1,5 @@
--- hr.employee_detail (R2/R3): mã nhân viên cho biết hồ sơ, cấp trên, chi nhánh và quyền.
+-- Tra cứu hồ sơ một nhân viên cùng chi nhánh, cấp trên và danh sách quyền (R2, R3).
+-- Dùng LEFT JOIN để vẫn trả về nhân viên gốc chưa có cấp trên.
 SELECT e.*, manager.name AS manager_name, b.name AS branch_name,
        ARRAY(SELECT q.quyen_thao_tac FROM nhan_vien_quyen q
              WHERE q.ma_nv = e.employee_id ORDER BY q.quyen_thao_tac) AS permissions

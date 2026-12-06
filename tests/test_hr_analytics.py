@@ -1,4 +1,5 @@
-"""Kiểm tra SQL trong schema riêng, kể cả khi Registry còn chờ leader duyệt."""
+"""Kiểm quyền, transaction, phân ca, cây quản lý và báo cáo HR trong schema test riêng."""
+
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from time import monotonic, sleep
@@ -249,6 +250,8 @@ def test_invalid_hr_payload_preserves_saved_data(hr_client, hr_database):
 
 @pytest.mark.parametrize("second_start, expected_numbers", [("09:00", [1]), ("10:00", [1, 2])])
 def test_concurrent_assignments(hr_database, second_start, expected_numbers):
+    """Connection đầu giữ khóa NV1; connection sau chờ rồi được cấp số hoặc bị từ chối chồng ca."""
+
     with psycopg.connect(hr_database, row_factory=dict_row) as seed:
         branch(seed)
         branch(seed, "CN2", "NV2")

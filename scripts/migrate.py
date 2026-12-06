@@ -11,10 +11,14 @@ MIGRATIONS = ROOT / "database" / "migrations"
 
 
 def checksum(path: Path) -> str:
+    """Băm byte gốc; cả thay đổi comment trong migration cũng làm checksum khác."""
+
     return sha256(path.read_bytes()).hexdigest()
 
 
 def main() -> None:
+    """Áp migration có thứ tự, bỏ qua file đã áp dụng và từ chối file bị sửa."""
+
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise SystemExit("DATABASE_URL là bắt buộc")
@@ -25,6 +29,7 @@ def main() -> None:
             cursor.execute("SELECT name, checksum FROM schema_migrations")
             applied = dict(cursor.fetchall())
             for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
+                # Không chạy lại migration cũ; checksum bảo vệ lịch sử schema.
                 digest = checksum(path)
                 if path.name in applied:
                     if applied[path.name] is not None and applied[path.name] != digest:
@@ -32,7 +37,7 @@ def main() -> None:
                     if applied[path.name] is None:
                         cursor.execute("UPDATE schema_migrations SET checksum = %s WHERE name = %s", (digest, path.name))
                     continue
-                # Một file migration là đơn vị nguyên tử; lỗi sẽ rollback cả file và dấu vết áp dụng.
+                # Một file migration là đơn vị nguyên tử; lỗi sẽ hoàn tác cả file và dấu vết áp dụng.
                 cursor.execute(path.read_text(encoding="utf-8"))
                 cursor.execute("INSERT INTO schema_migrations (name, checksum) VALUES (%s, %s)", (path.name, digest))
                 print(f"Đã áp dụng {path.name}")

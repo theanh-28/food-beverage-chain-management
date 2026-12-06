@@ -37,6 +37,8 @@ PRODUCTS = (
 
 
 def op(cursor, path, **params):
+    """Gọi đúng SQL operation của sản phẩm để seed không đi đường tắt nghiệp vụ."""
+
     cursor.execute((ROOT / path).read_text(encoding="utf-8"), {
         key: Jsonb(value) if isinstance(value, (dict, list)) else value
         for key, value in params.items()
@@ -45,13 +47,18 @@ def op(cursor, path, **params):
 
 
 def main():
+    """Tạo bộ demo idempotent, từ chối trộn với dữ liệu không thuộc bộ mẫu."""
+
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise SystemExit("Cần DATABASE_URL trỏ tới database thử nghiệm hoặc database đã được phép seed.")
+    # Ca hiện tại được tính một lần khi tạo dữ liệu mẫu; chạy lại không chuyển ca
+    # sang ngày mới. Buổi trình diễn ngày khác cần phân công lại hoặc dựng database mẫu mới.
     seed_now = datetime.now(VN)
     today = seed_now.date()
     with psycopg.connect(url) as conn:
         with conn.cursor() as cur:
+            # Hai lần tạo dữ liệu mẫu đồng thời phải đi lần lượt trước khi đếm dữ liệu.
             cur.execute("SELECT pg_advisory_xact_lock(824671, 4)")
             cur.execute("SELECT name FROM schema_migrations WHERE name = '004_install_business_objects.sql'")
             if cur.fetchone() is None:
@@ -61,6 +68,7 @@ def main():
                 cur.execute(f"SELECT count(*) FROM {table}")
                 counts[table] = cur.fetchone()[0]
             if any(counts.values()):
+                # Chỉ nhận đúng bộ dữ liệu mẫu cũ; không ghi đè dữ liệu người dùng.
                 cur.execute("SELECT ma_cn FROM chi_nhanh ORDER BY ma_cn")
                 existing = tuple(row[0] for row in cur.fetchall())
                 cur.execute("SELECT ma_don FROM don_hang ORDER BY ma_don")
@@ -87,6 +95,8 @@ def main():
                 raise RuntimeError("Database đã có dữ liệu ngoài hoặc khác bộ seed; dừng an toàn, không ghi thêm.")
 
             for branch_no, branch_id in enumerate(BRANCHES, 1):
+                # Function HR tạo chi nhánh và người phụ trách trong một giao dịch;
+                # các ca lịch sử cho phép phiếu/đơn mẫu đi qua kiểm quyền SQL.
                 manager = f"NV_DEMO_{(branch_no - 1) * 5 + 1:02d}"
                 staff = {
                     "employee_id": manager, "name": f"Quản lý chi nhánh {branch_no}",

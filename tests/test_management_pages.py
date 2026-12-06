@@ -1,3 +1,5 @@
+"""Kiểm template chứa control cần thiết cho các trang quản lý MVP."""
+
 from fastapi.testclient import TestClient
 
 from app.main import app

@@ -1,3 +1,5 @@
+"""Health, readiness, trạng thái Registry và metadata schema của ứng dụng."""
+
 import logging
 from hashlib import sha256
 from pathlib import Path
@@ -53,11 +55,16 @@ BUSINESS_SEQUENCES = {"seq_inventory_receipt", "seq_sales_order_id"}
 
 @router.get("/health")
 def health() -> dict[str, str]:
+    """Kiểm tra tiến trình đang hoạt động; chưa chứng minh cơ sở dữ liệu đã sẵn sàng."""
+
     return {"status": "ok", "mode": settings.app_mode}
 
 
 @router.get("/ready")
 def ready() -> dict[str, str | int]:
+    """Xác minh 13 bảng, lịch sử checksum và object nghiệp vụ cần cho MVP."""
+
+    # Chế độ xem trước không kết nối PostgreSQL; trả về trạng thái preview thay vì ready.
     if settings.app_mode == "preview":
         return {"status": "preview", "database": "not_used"}
     try:
@@ -69,12 +76,16 @@ def ready() -> dict[str, str | int]:
         missing = BUSINESS_TABLES - {row["table_name"] for row in rows}
         if missing:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
+        # So file migration với schema_migrations để phát hiện DB cài thiếu
+        # hoặc mã migration bị sửa sau khi áp dụng.
         for path in (MIGRATION_004, MIGRATION_005):
             migration = executor.execute_technical(
                 "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)
             )
             if len(migration) != 1 or migration[0]["checksum"] != sha256(path.read_bytes()).hexdigest():
                 raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Migration nghiệp vụ chưa sẵn sàng."})
+        # Chữ ký hàm phân biệt các hàm trùng tên khác tham số; view, sequence, trigger và tám
+        # ràng buộc CHECK mã định danh được kiểm tra độc lập thay vì chỉ đếm số lượng.
         functions = executor.execute_technical(
             "SELECT p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS identity "
             "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=current_schema()"
@@ -124,11 +135,15 @@ def ready() -> dict[str, str | int]:
 
 @router.get("/api/system/status")
 def status() -> dict:
+    """Trả về trạng thái IMPLEMENTED hoặc PENDING của Registry, không truy vấn cơ sở dữ liệu."""
+
     return {"mode": settings.app_mode, "operations": operation_data()}
 
 
 @router.get("/api/system/schema")
 def schema() -> dict:
+    """Đọc danh sách bảng qua thao tác kỹ thuật đã đăng ký."""
+
     if settings.app_mode == "preview":
         return {"mode": "preview", "tables": []}
     try:

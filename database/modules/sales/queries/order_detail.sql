@@ -1,5 +1,4 @@
--- R6-R10/B06-B11: trả một header đơn cùng customer, tổng tiền và lines JSON; không ghi dữ liệu.
--- Topping được nối theo (ma_don, so_dong_cha), bảo đảm chỉ tham chiếu dòng cùng đơn.
+-- Tra cứu thông tin đơn, tổng tiền và các dòng món (R6–R10).
 SELECT
     dh.ma_don AS order_id,
     dh.ma_cn AS branch_id,
@@ -7,6 +6,7 @@ SELECT
     dh.kenh_ban AS sales_channel,
     dh.trang_thai_don AS order_status,
     dh.trang_thai_tt AS payment_status,
+    -- Gộp thông tin khách thành một đối tượng JSON theo hợp đồng dữ liệu.
     jsonb_build_object(
         'name', dh.ten_khach,
         'phone', dh.sdt_khach,
@@ -20,10 +20,13 @@ SELECT
     totals.merchandise_amount,
     totals.actual_discount,
     totals.amount_due,
+    -- Trả mảng rỗng nếu đơn chưa có dòng món.
     COALESCE(lines.items, '[]'::jsonb) AS lines
 FROM don_hang AS dh
+-- Gọi hàm tính tiền chung để sử dụng đúng giá chốt và giảm giá của đơn.
 CROSS JOIN LATERAL fn_calculate_order_totals(dh.ma_don) AS totals
 LEFT JOIN LATERAL (
+    -- Gộp các dòng món thành một mảng JSON, giữ liên kết topping qua parent_line.
     SELECT jsonb_agg(
         jsonb_build_object(
             'line_no', dd.so_dong,

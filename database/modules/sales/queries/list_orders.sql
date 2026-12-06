@@ -1,5 +1,5 @@
--- R6/R15: đọc danh sách đơn theo chi nhánh, ngày Việt Nam và trạng thái; không ghi dữ liệu.
--- Filter optional được ép kiểu ngay lần tham chiếu đầu để Psycopg bind NULL không mơ hồ.
+-- Tra cứu danh sách đơn hàng và trạng thái hiện tại (R6, R10).
+-- Tham số NULL bỏ qua bộ lọc tương ứng; ngày lọc theo múi giờ Việt Nam với cận trên nửa mở.
 SELECT
     dh.ma_don AS order_id,
     dh.thoi_diem_tao AS created_at,

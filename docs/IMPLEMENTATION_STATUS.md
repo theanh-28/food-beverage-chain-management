@@ -1,6 +1,14 @@
 # Trạng thái triển khai
 
-Trạng thái hiện tại: **DATABASE_MVP_FROZEN** cho baseline CSDL đồ án; chưa phải `PROJECT_COMPLETED`. Database demo/chính chưa được nâng cấp trong checkpoint này; browser verification vẫn **DEFERRED**.
+Trạng thái hiện hành sau PR #10: **MVP_ACCEPTED**, **MAIN_MERGED** và
+**DATABASE_MVP_FROZEN**. Baseline nghiệp vụ `a7e48572036d6b97e739fa56c8981e191b3713df`:
+13 bảng, 38/38 operation IMPLEMENTED, 100 pytest PASS, 4 Node regression PASS,
+SQL acceptance PASS và browser smoke PASS trên PostgreSQL CI cách ly. Nhiệm vụ
+readability chỉ thêm chú giải/định dạng; chưa triển khai database chính.
+Xem [hướng dẫn đọc source](CODE_READING_GUIDE.md). Các đoạn dưới đây là lịch
+sử checkpoint và giữ nguyên trạng thái tại thời điểm được ghi.
+
+Trạng thái tại checkpoint migration 005: **DATABASE_MVP_FROZEN** cho baseline CSDL đồ án; khi đó chưa phải `PROJECT_COMPLETED`. Database demo/chính chưa được nâng cấp trong checkpoint này; browser verification khi đó **DEFERRED**.
 
 ## Checkpoint migration 005 và B08
 

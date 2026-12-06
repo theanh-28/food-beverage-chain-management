@@ -1,3 +1,3 @@
--- inventory.update_threshold (R15,B05).
--- Đầu vào: branch_id, ingredient_id, minimum_threshold. Kết quả: cặp tồn và ngưỡng mới.
+-- Cấu hình ngưỡng cảnh báo tồn cho từng chi nhánh và nguyên liệu (R15).
+-- Chỉ lưu ngưỡng không âm, không lưu số lượng tồn tính toán (B05).
 SELECT * FROM fn_inventory_set_threshold(%(branch_id)s, %(ingredient_id)s, %(minimum_threshold)s);

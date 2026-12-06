@@ -1,3 +1,5 @@
+"""Bảo vệ cài mới/nâng cấp migration, parity object và rollback khi preflight lỗi."""
+
 from hashlib import sha256
 import importlib.util
 from pathlib import Path
@@ -156,6 +158,8 @@ def seed_permissions(conn):
 
 
 def test_migration_ddl_matches_reviewed_module_sources():
+    """Giữ parity giữa ba file object đã review và section cài đặt trong 004."""
+
     migration = MIGRATION_004.read_text(encoding="utf-8")
     sections = {
         "HR_ANALYTICS": ROOT / "database/modules/hr_analytics/hr_objects.sql",
@@ -254,6 +258,8 @@ def test_e03_upgrade_with_valid_data(isolated_database, tmp_path):
 
 
 def test_e04_missing_recipe_rolls_back(isolated_database, tmp_path):
+    """Preflight gặp sản phẩm đã bán thiếu công thức thì không cài object dở dang."""
+
     url, _ = isolated_database
     run_migrations(url, migration_subset(tmp_path))
     with psycopg.connect(url) as conn:
@@ -331,6 +337,8 @@ def test_e05_same_name_in_unrelated_schema_is_ignored(isolated_database):
 
 
 def test_e06_mid_migration_failure_is_atomic(isolated_database, tmp_path):
+    """Lỗi giữa migration phải rollback cả DDL và dấu vết schema_migrations."""
+
     url, _ = isolated_database
     run_migrations(url, migration_subset(tmp_path / "foundation"))
     broken = migration_subset(tmp_path, include_004=True, break_004=True)
@@ -449,6 +457,8 @@ def test_005_rejects_blank_permission_code(isolated_database):
 
 @pytest.mark.parametrize("invalid_code", ["  ", "\u00a0"])
 def test_005_rejects_invalid_existing_data_without_partial_install(isolated_database, tmp_path, invalid_code):
+    """Mã cũ không hợp lệ làm rollback cả tám CHECK, không tự sửa dữ liệu."""
+
     url, _ = isolated_database
     run_migrations(url, migration_subset(tmp_path, include_004=True))
     with psycopg.connect(url) as conn:

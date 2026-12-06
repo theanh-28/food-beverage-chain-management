@@ -1,3 +1,5 @@
+-- Fixture Inventory chạy trong schema test: hai chi nhánh và nhân viên tạo
+-- điểm tựa FK, function quyền giả chỉ chấp nhận ca NHAP_HANG đã ấn định.
 INSERT INTO chi_nhanh VALUES ('CN1','A','HN','01','2026-01-01','HOAT_DONG','NV1'),
                              ('CN2','B','HN','02','2026-01-01','HOAT_DONG','NV2');
 INSERT INTO nhan_vien VALUES ('NV1','A','01','a@example.test','2026-01-01','DANG_LAM','NV',1,'CN1',NULL),

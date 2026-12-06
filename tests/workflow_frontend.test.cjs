@@ -1,3 +1,5 @@
+// Chạy workflow.js thật trong VM với DOM tối thiểu; kiểm dữ liệu gửi đi và định danh
+// yêu cầu, không coi đây là nghiệm thu trên trình duyệt thật.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
