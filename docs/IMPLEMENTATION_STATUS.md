@@ -245,3 +245,7 @@ Danh sách dưới đây ghi lại rủi ro **trước khi có migration 004**; 
 - File: `app/templates/workflow.html`, `app/static/js/workflow.js`, `tests/workflow_frontend.test.cjs`, tài liệu này.
 - Kiểm thử JavaScript: `node --test tests/workflow_frontend.test.cjs` — 4/4 pass; `node --check` cho ba file JavaScript và `git diff --check` pass. Kiểm tra hai mã đơn A/B bằng test editor và payload mutation.
 - Đây là checkpoint chờ CI, chưa phải nghiệm thu M5A. Browser thật và PostgreSQL cách ly: NOT_RUN. `uv run --locked pytest -q` và `uv run --locked ruff check .` chưa chạy thành công vì Application Control chặn interpreter `.venv`; Docker CLI có nhưng daemon không chạy, nên `/ready` thử nghiệm cũng NOT_RUN. Push checkpoint được AI Architect cho phép để lấy bằng chứng CI; kết quả CI cần ghi nhận sau push.
+
+## M5B — nghiệm thu SQL trên CI cách ly (2026-12-06)
+
+Xem [báo cáo nghiệm thu](MVP_ACCEPTANCE.md). CI PostgreSQL 17 áp dụng migration 001–005, seed hai lần, chạy 100 pytest, 4 Node test, Ruff và script đối chiếu SQL/EXPLAIN thành công tại [run 47665890400](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47665890400). Browser acceptance vẫn NOT_RUN; không tác động database chính hoặc baseline SQL frozen.
