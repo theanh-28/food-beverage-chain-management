@@ -1,3 +1,5 @@
+"""Cung cấp DATABASE_URL cho test PostgreSQL; fixture không tự sửa database demo."""
+
 import os
 import pytest
 

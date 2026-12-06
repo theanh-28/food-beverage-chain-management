@@ -1,4 +1,4 @@
-"""Small real-browser MVP smoke against a dedicated seeded CI database."""
+"""Kiểm luồng MVP bằng browser thật trên database CI đã seed riêng."""
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +18,8 @@ BASE = "http://127.0.0.1:8000"
 
 
 def wait_ready():
+    """Chỉ mở Chromium sau khi FastAPI xác nhận schema nghiệp vụ đã sẵn sàng."""
+
     for _ in range(60):
         try:
             with urlopen(BASE + "/ready", timeout=2) as response:
@@ -29,17 +31,23 @@ def wait_ready():
 
 
 def api(page, name, params=None):
+    """Đọc dữ liệu chính thức qua API để đối chiếu thao tác trên browser."""
+
     response = page.request.post(BASE + "/api/operations/" + name, data={"params": params or {}})
     assert response.ok, (name, response.text())
     return response.json()["rows"]
 
 
 def main():
+    """Chạy smoke với timezone browser khác Việt Nam và dọn tiến trình thử nghiệm."""
+
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"], cwd=ROOT, env=os.environ.copy())
     try:
         wait_ready()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
+            # Browser cố ý dùng New York để phát hiện code đọc nhầm timezone
+            # của hệ điều hành thay cho giờ nghiệp vụ Việt Nam.
             context = browser.new_context(timezone_id="America/New_York")
             page = context.new_page()
             page.set_default_timeout(15000)

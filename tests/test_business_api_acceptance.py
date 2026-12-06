@@ -1,3 +1,5 @@
+"""Nghiệm thu 38 operation qua FastAPI và PostgreSQL thử nghiệm cách ly."""
+
 from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal

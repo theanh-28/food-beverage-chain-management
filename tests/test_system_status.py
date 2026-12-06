@@ -1,3 +1,5 @@
+"""Kiểm metadata Registry được công bố đầy đủ và JSON safe."""
+
 from fastapi.testclient import TestClient
 
 from app.main import app

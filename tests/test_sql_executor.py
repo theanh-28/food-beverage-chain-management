@@ -1,3 +1,5 @@
+"""Kiểm allowlist đường dẫn SQL, bind tham số, kiểu dữ liệu và lỗi operation."""
+
 from fastapi.testclient import TestClient
 
 from app.db.executor import SqlConfigurationError, SqlExecutor

@@ -1,3 +1,5 @@
+"""Kiểm SQL Sales: tổng tiền, giá chốt, trạng thái và thanh toán cạnh tranh."""
+
 from contextlib import contextmanager
 from pathlib import Path
 import re
@@ -617,6 +619,8 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
 
 
 def test_sales_payment_lock_with_two_connections(database_url):
+    """Hai connection tranh cùng đơn: người chờ đọc trạng thái sau commit và không trả lần hai."""
+
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
     import time

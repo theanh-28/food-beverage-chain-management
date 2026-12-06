@@ -1,3 +1,5 @@
+"""Kiểm Sales đi qua API/Executor trên PostgreSQL thay vì gọi function trực tiếp."""
+
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4

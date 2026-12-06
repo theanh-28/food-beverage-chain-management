@@ -1,3 +1,5 @@
+// Chạy workflow.js thật trong VM với DOM tối thiểu; kiểm payload và định danh
+// request, không khẳng định đây là browser acceptance.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

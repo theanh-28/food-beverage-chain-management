@@ -1,3 +1,5 @@
+"""Kiểm danh mục, phiếu nhập nguyên tử, công thức, khóa cạnh tranh và tồn kho."""
+
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -172,6 +174,8 @@ def test_input_limits_and_receipt_rollback(inventory):
 
 @pytest.mark.parametrize("sale_first", [True, False], ids=["sale-first", "recipe-first"])
 def test_first_sale_and_recipe_lock(inventory, sale_first):
+    """Writer giữ khóa sản phẩm; waiter chờ, rồi công thức hoặc lần bán đầu thắng theo thứ tự commit."""
+
     run, url = inventory
     product(run, "SP1")
     ingredient(run, "NL1")
