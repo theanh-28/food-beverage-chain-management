@@ -1,4 +1,6 @@
 import logging
+from hashlib import sha256
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from psycopg import Error as PsycopgError
@@ -14,6 +16,39 @@ BUSINESS_TABLES = {
     "phieu_nhap", "chi_tiet_nhap", "nguyen_lieu", "san_pham", "cong_thuc", "ton",
     "don_hang", "dong_don",
 }
+ROOT = Path(__file__).resolve().parents[2]
+MIGRATION_004 = ROOT / "database/migrations/004_install_business_objects.sql"
+MIGRATION_005 = ROOT / "database/migrations/005_nonempty_identifiers.sql"
+NONEMPTY_IDENTIFIERS = {
+    "chi_nhanh": "ma_cn", "nhan_vien": "ma_nv", "nha_cung_cap": "ma_ncc",
+    "nguyen_lieu": "ma_nl", "san_pham": "ma_sp", "phieu_nhap": "so_phieu",
+    "don_hang": "ma_don", "nhan_vien_quyen": "quyen_thao_tac",
+}
+BUSINESS_FUNCTIONS = {
+    "fn_check_employee_permission(text, text, text, timestamp with time zone)",
+    "fn_hr_validate_object(jsonb, text[], text[], text[])", "fn_hr_save_employee(jsonb)",
+    "fn_hr_save_branch(jsonb)", "fn_hr_save_assignment(jsonb)", "fn_hr_save_permissions(text, jsonb)",
+    "fn_hr_top_products(text, date, date)", "fn_hr_revenue(text, date, date, text)",
+    "fn_inventory_check_amount(numeric, integer)", "fn_inventory_validate(jsonb, text[], text[])",
+    "fn_inventory_save_product(jsonb)", "fn_inventory_save_ingredient(jsonb)",
+    "fn_inventory_save_supplier(jsonb)", "fn_inventory_lines(jsonb, boolean)",
+    "fn_inventory_save_recipe(text, jsonb)", "fn_inventory_require_recipe()",
+    "fn_inventory_create_receipt(jsonb, jsonb)", "fn_calculate_inventory(text, date, date)",
+    "fn_inventory_set_threshold(text, text, numeric)", "fn_calculate_order_totals(text)",
+    "fn_sales_require_permission(text, text, text, timestamp with time zone)",
+    "fn_sales_validate_customer(jsonb)", "fn_sales_create_draft(text, text, text, jsonb)",
+    "fn_sales_add_line(text, text, integer, integer, text)",
+    "fn_sales_update_line(text, integer, integer, text)", "fn_sales_delete_line(text, integer)",
+    "fn_sales_update_order(text, text, text, numeric, jsonb)",
+    "fn_sales_confirm_order(text, text)", "fn_sales_pay_order(text, text, text)",
+    "fn_sales_change_status(text, text, text)",
+}
+BUSINESS_VIEWS = {
+    "vw_hr_employee", "vw_hr_branch", "vw_hr_assignment", "vw_hr_paid_orders",
+    "vw_inventory_product", "vw_inventory_ingredient", "vw_inventory_supplier",
+    "vw_inventory_receipt", "vw_inventory_receipt_lines", "vw_inventory_stock",
+}
+BUSINESS_SEQUENCES = {"seq_inventory_receipt", "seq_sales_order_id"}
 
 
 @router.get("/health")
@@ -26,13 +61,59 @@ def ready() -> dict[str, str | int]:
     if settings.app_mode == "preview":
         return {"status": "preview", "database": "not_used"}
     try:
-        rows = SqlExecutor().execute_technical(
+        executor = SqlExecutor()
+        rows = executor.execute_technical(
             "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+            "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
         )
         missing = BUSINESS_TABLES - {row["table_name"] for row in rows}
         if missing:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
+        for path in (MIGRATION_004, MIGRATION_005):
+            migration = executor.execute_technical(
+                "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)
+            )
+            if len(migration) != 1 or migration[0]["checksum"] != sha256(path.read_bytes()).hexdigest():
+                raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Migration nghiệp vụ chưa sẵn sàng."})
+        functions = executor.execute_technical(
+            "SELECT p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS identity "
+            "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=current_schema()"
+        )
+        views = executor.execute_technical(
+            "SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE n.nspname=current_schema() AND c.relkind='v'"
+        )
+        sequences = executor.execute_technical(
+            "SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE n.nspname=current_schema() AND c.relkind='S'"
+        )
+        triggers = executor.execute_technical(
+            "SELECT t.tgname, c.relname, t.tgenabled FROM pg_trigger t "
+            "JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace "
+            "WHERE n.nspname=current_schema() AND NOT t.tgisinternal"
+        )
+        constraints = executor.execute_technical(
+            "SELECT t.relname AS table_name, c.conname, pg_get_expr(c.conbin,c.conrelid) AS expression "
+            "FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid "
+            "JOIN pg_namespace n ON n.oid=t.relnamespace "
+            "WHERE n.nspname=current_schema() AND c.contype='c' AND c.convalidated"
+        )
+        whitespace_pattern = "[^[:space:]\u0085\u00a0\u2007\u202f]"
+        expected_constraints = {
+            (table, f"ck_{table}_{column}_nonempty", f"(({column})::text ~ '{whitespace_pattern}'::text)")
+            for table, column in NONEMPTY_IDENTIFIERS.items()
+        }
+        complete = (
+            BUSINESS_FUNCTIONS <= {row["identity"] for row in functions}
+            and BUSINESS_VIEWS <= {row["name"] for row in views}
+            and BUSINESS_SEQUENCES <= {row["name"] for row in sequences}
+            and any(row == {"tgname": "trg_inventory_require_recipe", "relname": "dong_don", "tgenabled": "O"} for row in triggers)
+            and expected_constraints <= {
+                (row["table_name"], row["conname"], row["expression"]) for row in constraints
+            }
+        )
+        if not complete:
+            raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Database thiếu object nghiệp vụ bắt buộc."})
         return {"status": "ready", "database": "connected", "business_table_count": len(BUSINESS_TABLES)}
     except HTTPException:
         raise

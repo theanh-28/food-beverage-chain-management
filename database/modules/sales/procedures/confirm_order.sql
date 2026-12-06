@@ -1,4 +1,2 @@
--- PENDING - sales.confirm_order - Phụ trách: Hoàng Hoài Nam.
--- Input: order_id, employee_id:string. Bảng: don_hang, dong_don, san_pham; phụ thuộc HR.
--- R7,R9,R10,B02,B06,B11; transaction có, chốt giá và kiểm ít nhất một món chính.
--- Output trạng thái và tổng SQL; test thiếu món chính, quyền/phân công sai, đổi giá sau xác nhận.
+-- sales.confirm_order: kiểm quyền, món chính và chốt giá tại thời điểm xác nhận.
+SELECT * FROM fn_sales_confirm_order(%(order_id)s::text, %(employee_id)s::text);

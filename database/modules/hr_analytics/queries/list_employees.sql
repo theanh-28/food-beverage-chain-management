@@ -1,3 +1,4 @@
--- PENDING - hr.list_employees - Phụ trách: Lê Ngọc Hiển.
--- Input: branch_id:string?; bảng nhan_vien, chi_nhanh. Output nhân viên theo contract.
--- R2-R3; không ghi/transaction. Test branch NULL và manager nullable.
+-- hr.list_employees (R2): lọc theo mã chi nhánh, NULL lấy toàn bộ.
+SELECT * FROM vw_hr_employee
+WHERE %(branch_id)s::text IS NULL OR branch_id = %(branch_id)s
+ORDER BY employee_id;

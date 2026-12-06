@@ -1,6 +1,7 @@
 """Thực thi SQL đã đăng ký, không nhận SQL tự do từ HTTP request."""
 
 from pathlib import Path
+from decimal import Decimal
 import re
 from typing import Any
 
@@ -10,6 +11,43 @@ from app.db.connection import database_connection
 from app.db.registry import Operation
 
 ROOT = Path(__file__).resolve().parents[2]
+
+# JSON/JSONB can erase the distinction between an integral decimal and an integer.
+# These paths are the decimal fields explicitly defined by the SQL contracts.
+NESTED_DECIMAL_FIELDS = {
+    "sales.order_detail": {"lines": {"unit_price"}},
+    "inventory.receipt_detail": {"lines": {"quantity", "unit_price"}},
+    "inventory.create_receipt": {"lines": {"quantity", "unit_price"}},
+}
+
+
+def _decimal_text(value: Decimal | int) -> str:
+    return str(value)
+
+
+def _response_value(value: Any, nested_fields: dict[str, set[str]] | None = None) -> Any:
+    if isinstance(value, Decimal):
+        return _decimal_text(value)
+    if isinstance(value, list):
+        return [_response_value(item) for item in value]
+    if isinstance(value, dict):
+        result = {key: _response_value(item) for key, item in value.items()}
+        for container, decimal_fields in (nested_fields or {}).items():
+            items = value.get(container)
+            if not isinstance(items, list):
+                continue
+            result[container] = [
+                {
+                    key: _decimal_text(item[key])
+                    if key in decimal_fields and isinstance(item.get(key), (Decimal, int)) and not isinstance(item.get(key), bool)
+                    else _response_value(item.get(key))
+                    for key in item
+                }
+                if isinstance(item, dict) else _response_value(item)
+                for item in items
+            ]
+        return result
+    return value
 
 
 class SqlConfigurationError(ValueError):
@@ -31,7 +69,8 @@ class SqlExecutor:
                     cursor.execute(statement, params or {})
                     rows = cursor.fetchall() if cursor.description else []
                 connection.commit()
-                return rows
+                nested_fields = NESTED_DECIMAL_FIELDS.get(operation.id)
+                return [_response_value(row, nested_fields) for row in rows]
             except Exception:
                 connection.rollback()
                 raise

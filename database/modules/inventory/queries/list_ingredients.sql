@@ -1,3 +1,5 @@
--- PENDING - inventory.list_ingredients - Phụ trách: Lê Nguyễn Trung Kiên.
--- Input: status:string?; bảng nguyen_lieu. Output mã, tên, đơn vị, bảo quản, trạng thái.
--- R11; không ghi/transaction. Test filter NULL và mã/đơn vị string.
+-- inventory.list_ingredients (R11).
+-- Đầu vào: status?. Kết quả: ingredient_id, name, unit, storage, status.
+SELECT * FROM vw_inventory_ingredient
+WHERE %(status)s::text IS NULL OR status = %(status)s
+ORDER BY ingredient_id;

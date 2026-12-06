@@ -25,3 +25,21 @@ Ba migration `001`-`003` là lịch sử có SHA-256; không sửa byte, comment
 Tiền dùng `numeric(14,2)`; định lượng/ngưỡng dùng `numeric(14,3)`; ngày `date`; thời gian ca `time`; thời điểm giao dịch `timestamptz`. Không dùng `float` cho tiền. Không lưu tiền hàng, tiền giảm thực tế, tiền phải trả, thành tiền nhập hoặc lượng tồn vì là giá trị suy diễn.
 
 `chi_nhanh` và `nhan_vien` tham chiếu vòng, nên khởi tạo branch và employee phụ trách trong cùng transaction; Foreign Key được kiểm tra khi commit. Các ràng buộc như cycle quản lý, ca chồng, cha topping đúng loại, bảo toàn sau thanh toán và công thức đã dùng thuộc SQL module, không phải foundation.
+
+## Đối chiếu B01, R12 và R14
+
+PK/UNIQUE bảo đảm mã duy nhất. Migration `005_nonempty_identifiers.sql` bổ sung 8 CHECK cho mã gốc và mã quyền, cấm mã rỗng/toàn whitespace; migration 001–004 giữ nguyên. Các cột FK phụ thuộc mã gốc nên không cần lặp CHECK trên từng FK. Danh mục sản phẩm có thể được tạo trước công thức; trigger `trg_inventory_require_recipe` trên `dong_don` chặn sử dụng sản phẩm chưa có công thức.
+
+Thành tiền từng dòng nhập bằng `so_luong_nhap * don_gia_nhap`; tổng giá trị phiếu là tổng các thành tiền. Ví dụ đọc phiếu `PN1` (thay mã khi chạy thực tế), dùng `numeric` suy diễn không ép lại `numeric(14,2)`:
+
+```sql
+SELECT d.so_phieu, d.ma_nl, d.so_luong_nhap, d.don_gia_nhap,
+       d.so_luong_nhap * d.don_gia_nhap AS thanh_tien,
+       sum(d.so_luong_nhap * d.don_gia_nhap)
+           OVER (PARTITION BY d.so_phieu) AS tong_gia_tri_phieu
+FROM chi_tiet_nhap AS d
+WHERE d.so_phieu = 'PN1'
+ORDER BY d.ma_nl;
+```
+
+Tích `numeric(14,3) × numeric(14,2)` có thể có 5 chữ số thập phân; truy vấn giữ nguyên kết quả chính xác. Không lưu hai giá trị suy diễn vào bảng.

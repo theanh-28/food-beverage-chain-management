@@ -1,4 +1,4 @@
--- PENDING - sales.update_line - Phụ trách: Hoàng Hoài Nam.
--- Input: order_id:string, line_no:integer, quantity:integer?, note:string?.
--- Bảng: dong_don, don_hang; B06,B11. Transaction có; output dòng sau cập nhật.
--- Chỉ thay trường contract và từ chối đơn đã thanh toán; test quantity không hợp lệ.
+-- sales.update_line: chỉ cập nhật dòng của đơn nháp chưa thanh toán.
+SELECT * FROM fn_sales_update_line(
+    %(order_id)s::text, %(line_no)s::integer, %(quantity)s::integer, %(note)s::text
+);

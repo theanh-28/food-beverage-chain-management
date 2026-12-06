@@ -1,3 +1,2 @@
--- PENDING - hr.save_assignment - Phụ trách: Lê Ngọc Hiển.
--- Input: assignment:json; bảng phan_cong. R4,B02,B04; transaction có.
--- Output assignment đã lưu; không chồng ca, end > start. Leader chốt sinh assignment_no.
+-- hr.save_assignment (R4, B04): tạo/sửa ca và trả số phân công.
+SELECT * FROM fn_hr_save_assignment(%(assignment)s::jsonb);

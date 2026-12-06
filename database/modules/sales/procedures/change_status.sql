@@ -1,4 +1,4 @@
--- PENDING - sales.change_status - Phụ trách: Hoàng Hoài Nam.
--- Input: order_id, status, employee_id:string. Bảng: don_hang; phụ thuộc quyền/phân công HR.
--- R9,B02,B10-B11; transaction có; output trạng thái đơn và thanh toán.
--- Test hủy sau thanh toán, chế biến/hoàn tất trước thanh toán và chuyển trạng thái không hợp lệ.
+-- sales.change_status: kiểm quyền và chuyển trạng thái theo luồng hợp lệ.
+SELECT * FROM fn_sales_change_status(
+    %(order_id)s::text, %(status)s::text, %(employee_id)s::text
+);

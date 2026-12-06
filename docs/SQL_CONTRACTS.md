@@ -1,6 +1,10 @@
 # Hợp đồng tích hợp SQL
 
-`app/db/registry.py` là nguồn tên operation, file SQL và kiểu tham số có hiệu lực. Tài liệu này bổ sung ý nghĩa, đầu ra và tiêu chí để ba module có thể triển khai độc lập. Mọi operation nghiệp vụ hiện là `PENDING`; file skeleton chỉ là comment, không được đánh dấu `IMPLEMENTED` trước khi có SQL, test và review.
+`app/db/registry.py` là nguồn tên operation, file SQL và kiểu tham số có hiệu lực. SQL nghiệp vụ đã được cài bởi migration 004, nghiệm thu qua backend và 38 operation runtime đã `IMPLEMENTED` tại M3B.
+
+> M3B: 38 operation runtime đã `IMPLEMENTED`. Mọi PostgreSQL `numeric`/`decimal` trong response nghiệp vụ, kể cả JSON/JSONB lồng nhau, là JSON string chính xác; integer, boolean, null, mã và ngày giờ giữ nguyên kiểu/quy ước.
+
+`/ready` chỉ sẵn sàng khi đủ 13 bảng, history/checksum migration 004–005, 43 object nghiệp vụ và 8 CHECK B01 đúng bảng, biểu thức, trạng thái validated trong schema đích.
 
 ## Quy ước chung
 
@@ -34,7 +38,9 @@
 
 `trang_thai_cn`: `HOAT_DONG`, `NGUNG_HOAT_DONG`; `trang_thai_nv`: `DANG_LAM`, `NGUNG_LAM`; `trang_thai_ncc`: `HOP_TAC`, `NGUNG_HOP_TAC`; `trang_thai_nl`: `DANG_DUNG`, `NGUNG_DUNG`; `loai_sp`: `DO_UONG`, `DO_AN_VAT`, `TOPPING`; `trang_thai_sp`: `DANG_BAN`, `NGUNG_BAN`; `kenh_ban`: `TAI_CHO`, `MANG_DI`, `GIAO_HANG`; `trang_thai_don`: `NHAP`, `DA_XAC_NHAN`, `DANG_CHE_BIEN`, `HOAN_TAT`, `HUY`; `loai_giam`: `KHONG_GIAM`, `PHAN_TRAM`, `SO_TIEN`; `trang_thai_tt`: `CHUA_THANH_TOAN`, `DA_THANH_TOAN`.
 
-Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
+Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số phân công/số dòng/số lượng/định lượng dương; giờ kết thúc lớn hơn giờ bắt đầu. Cột tiền lưu trữ `numeric(14,2)` có giới hạn 999999999999.99; `discount_value` phải nằm trong miền cột trước khi ghi. Tổng tiền suy diễn (tiền hàng/giảm thực tế/phải trả) dùng `numeric` không giới hạn precision để tổng nhiều dòng hợp lệ không bị tràn chỉ vì tổng vượt precision của một cột đơn giá. Tham số Registry kiểu `integer` được API giới hạn trong miền PostgreSQL int4 trước khi gọi Executor. `email_nv` **không** còn UNIQUE theo migration 003. Các mã người dùng nhập theo tiền tố `CN`, `NV`, `SP`, `NL`, `NCC`; DDL không kiểm prefix, procedure chỉ xác thực nếu leader yêu cầu.
+
+Migration 005 đã thêm CHECK B01: mã gốc và mã quyền phải có ít nhất một ký tự không phải whitespace, kể cả khi ghi SQL trực tiếp. Không có quy tắc tiền tố/định dạng mới. Phần trăm giảm giá (B08) tính `round(merchandise_amount * discount_value / 100, 2)` trong `fn_calculate_order_totals`: tiền giảm được làm tròn đến **hai chữ số thập phân** theo quyết định đã duyệt; thuật toán không đổi.
 
 ## Sales - Hoàng Hoài Nam
 
@@ -44,12 +50,12 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `sales.order_detail` `queries/order_detail.sql` | `order_id` | `order_id`, branch/employee/channel/status, `customer:json`, discount/payment fields, `merchandise_amount`, `actual_discount`, `amount_due`, `lines:json[]` (`line_no`, `product_id`, `product_name`, `quantity`, `unit_price`, `parent_line`, `note`) | R6-R10,B06-B11; không ghi; topping phải cùng đơn. |
 | `sales.create_draft` `procedures/create_draft.sql` | `branch_id`, `employee_id`, `sales_channel`, `customer?` | `order_id`, `service_no`, `order_status`, `created_at` | R6,B02,B09; transaction có; SQL sinh mã đơn/số phục vụ theo branch-ngày và chống xung đột đồng thời. |
 | `sales.add_line` `procedures/add_line.sql` | `order_id`, `product_id`, `quantity`, `parent_line?`, `note?` | `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status` | R7,B06,B11; transaction có; test topping sai cha, đồ uống số lượng khác 1. |
-| `sales.update_line` `procedures/update_line.sql` | `order_id`, `line_no`, `quantity?`, `note?` | dòng sau cập nhật | R7,B06,B11; transaction có; từ chối đơn đã thanh toán. |
+| `sales.update_line` `procedures/update_line.sql` | `order_id`, `line_no`, `quantity?`, `note?` | `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status` | R7,B06,B11; transaction có; đọc lại note/lines/tổng tiền qua `sales.order_detail`. |
 | `sales.delete_line` `procedures/delete_line.sql` | `order_id`, `line_no` | `order_id`, `line_no`, `deleted:boolean` | R7,B11; transaction có; từ chối xóa dòng đồ uống còn topping, phải xóa topping trước. |
 | `sales.update_order` `procedures/update_order.sql` | `order_id`, `sales_channel?`, `discount_type?`, `discount_value?`, `customer?` | `order_id`, `sales_channel`, `discount_type`, `discount_value`, `actual_discount`, `amount_due` | R6,R8,R10,B08-B11; transaction có; chỉ đổi kênh khi `NHAP`, sau đó áp dụng B09. |
 | `sales.confirm_order` `procedures/confirm_order.sql` | `order_id`, `employee_id` | `order_id`, `order_status`, `confirmed_at?`, `merchandise_amount`, `actual_discount`, `amount_due` | R7,R9,R10,B02,B06,B11; transaction có; chốt giá và có món chính. |
-| `sales.pay_order` `procedures/pay_order.sql` | `order_id`, `payment_method`, `reference?` | `order_id`, `payment_status`, `paid_at`, `amount_due` | R9-R10,B10-B11; transaction/locking có: khóa đúng đơn, kiểm `DA_XAC_NHAN` và chưa thanh toán trong cùng transaction. |
-| `sales.change_status` `procedures/change_status.sql` | `order_id`, `status`, `employee_id` | `order_id`, `order_status`, `payment_status` | R9,B02,B10-B11; transaction có; chỉ luồng hợp lệ nháp/xác nhận/chế biến/hoàn tất/hủy. |
+| `sales.pay_order` `procedures/pay_order.sql` | `order_id`, `payment_method`, `reference?` | `order_id`, `payment_status`, `paid_at`, `amount_due` | R9-R10,B10-B11; transaction/locking có: khóa đúng đơn, kiểm `DA_XAC_NHAN` và chưa thanh toán; chỉ `TIEN_MAT`/`CHUYEN_KHOAN`, reference theo D2-01. |
+| `sales.change_status` `procedures/change_status.sql` | `order_id`, `status`, `employee_id` | `order_id`, `order_status`, `payment_status` | R9,B02,B10-B11; transaction có; chỉ hủy `NHAP`/`DA_XAC_NHAN` chưa thanh toán; chuyển chế biến/hoàn tất phải đã thanh toán (D2-02). |
 
 ## Inventory - Lê Nguyễn Trung Kiên
 
@@ -79,7 +85,7 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `hr.list_employees` `queries/list_employees.sql` | `branch_id?` | `employee_id`, `name`, `phone`, `email`, `branch_id`, `manager_id`, `role`, `salary`, `status` | R2-R3; không ghi. |
 | `hr.employee_detail` `queries/employee_detail.sql` | `employee_id` | employee, cấp trên, branch, permissions | R2-R3; không ghi. |
 | `hr.save_employee` `procedures/save_employee.sql` | `employee:json` | employee đã lưu | R2-R3,B02-B05; transaction có; không self/cycle. |
-| `hr.management_tree` `queries/management_tree.sql` | `employee_id?` | `employee_id`, `manager_id`, `depth`, `path` **xác nhận leader** | R3,B03; Recursive CTE; không ghi. |
+| `hr.management_tree` `queries/management_tree.sql` | `employee_id?` | `employee_id`, `manager_id`, `depth`, `path:text[]` | R3,B03; Recursive CTE; không ghi. |
 | `hr.list_permissions` `queries/list_permissions.sql` | `employee_id` | `employee_id`, `permission` | R2,B02; không ghi. |
 | `hr.save_permissions` `procedures/save_permissions.sql` | `employee_id`, `permissions:lines` (`{permission:string}`) | `employee_id`, `permission_count` | R2,B02; transaction có; mảng rỗng thu hồi toàn bộ quyền. |
 | `hr.list_assignments` `queries/list_assignments.sql` | `employee_id?`, `branch_id?`, `work_date?` | `employee_id`, `assignment_no`, `branch_id`, `work_date`, `start_time`, `end_time`, `task` | R4,B04; không ghi. |
@@ -90,6 +96,24 @@ Giá bán, lương, đơn giá và ngưỡng không âm; số phục vụ/số p
 | `analytics.inventory_flow` `queries/inventory_flow.sql` | `branch_id?`, `date_from?`, `date_to?` | `ingredient_id`, `received`, `consumed`, `remaining`, `unit` | R15,B07,B13; không ghi; Sales chỉ cấp đơn hoàn tất. |
 
 ## Quy ước database object và quyết định đã chốt
+
+### Quy ước triển khai HR & Analytics
+
+- Các object ghi dùng tên trường như output của operation. Khi sửa, trường không gửi giữ dữ liệu cũ. `hr.save_branch` nhận đầy đủ hồ sơ nhân viên mới lúc tạo và chỉ nhận `manager: {"employee_id":"..."}` lúc thay người phụ trách. Khi tạo phân công, bỏ `assignment_no` để SQL cấp số tiếp theo của nhân viên. Khi sửa, gửi cả `employee_id` và `assignment_no`.
+- `hr.management_tree.path` là mảng mã nhân viên (`text[]`), bắt đầu từ gốc đang xem với `depth=0`. Khi bỏ `employee_id`, trả cây của tất cả nhân viên gốc.
+- Hàm kiểm quyền nhận thời điểm dạng `timestamptz`, đổi sang giờ Việt Nam và xét ca theo khoảng đóng ở đầu, mở ở cuối. `reason_code` là NULL khi `allowed=true`.
+- Doanh thu và sản phẩm bán chạy lấy đơn đã thanh toán theo ngày thanh toán tại Việt Nam. Khoảng ngày gồm cả hai đầu. `analytics.inventory_flow` cộng dữ liệu do Inventory trả theo nguyên liệu khi không lọc chi nhánh.
+- HR, Sales và Inventory dùng mã quyền `SELL` cho bán hàng và `NHAP_HANG` cho nhập hàng. Mã phân biệt hoa thường và không có khoảng trắng ở hai đầu.
+
+### Quy ước triển khai Inventory
+
+- Phiếu nhập mới yêu cầu nhà cung cấp `HOP_TAC` và mọi nguyên liệu `DANG_DUNG`; từ chối toàn bộ phiếu nếu một điều kiện sai. Trạng thái mới chỉ áp dụng cho giao dịch mới, lịch sử phiếu và công thức vẫn tra cứu được.
+- Inventory và dashboard HR dùng ngưỡng mặc định 0 cho cặp chi nhánh–nguyên liệu chưa có dòng `TON`. Chỉ cảnh báo khi tồn cuối kỳ nhỏ hơn ngưỡng; tồn bằng ngưỡng không cảnh báo. Quy tắc này không tạo dòng ngưỡng và không chặn bán.
+- `inventory.save_recipe` thay toàn bộ danh sách nguyên liệu trong một transaction khi sản phẩm chưa có dòng bán. Nếu một dòng lỗi, công thức cũ được giữ nguyên. Sau dòng bán đầu tiên, dùng mã sản phẩm mới khi cần đổi công thức để bảo toàn lịch sử.
+- Danh mục `san_pham` có thể được tạo trước khi có công thức. `trg_inventory_require_recipe` trên `dong_don` chặn thêm dòng bán hoặc đổi sản phẩm dòng bán sang mã chưa có công thức. Đây là thời điểm bắt buộc công thức theo R12.
+- Thành tiền dòng nhập (`so_luong_nhap * don_gia_nhap`) và tổng giá trị phiếu là phép tính đọc, không lưu cột suy diễn. Truy vấn SQL minh họa ở `DATABASE_SPEC.md` (R14).
+- Tiêu hao tính cho đơn hiện ở trạng thái `HOAN_TAT`, gồm món chính và topping, phân kỳ theo ngày tạo đơn tại Việt Nam. Báo cáo tái tính theo trạng thái hiện tại, không phải snapshot chốt sổ bất biến.
+- MVP không giữ kho, không đặt trước và không tự động chặn bán theo tồn.
 
 ### Object database dùng chung
 
@@ -103,16 +127,32 @@ Tiền tố: `fn_` Function, `sp_` Stored Procedure, `vw_` View, `trg_` Trigger,
 
 ### Đồng thời và người phụ trách chi nhánh
 
-`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập.
+`sales.pay_order` dùng isolation `READ COMMITTED` và row-level locking trên `don_hang`; mọi thao tác thay đổi cùng đơn phải lấy khóa theo cùng quy ước trước khi đọc/ghi trạng thái. Kiểm thử thanh toán trùng bằng hai kết nối độc lập. `sales.create_draft` dùng transaction-scoped advisory lock theo `(branch_id, ngày Asia/Ho_Chi_Minh)` để cấp số phục vụ; timestamp tạo đơn và kiểm quyền HR được lấy sau khi lấy lock. Nếu phải chờ qua nửa đêm, function xác định lại ngày Việt Nam và lấy lock của ngày mới trước khi cấp số. Kiểm thử cạnh tranh cấp số bằng hai kết nối độc lập trong cùng chi nhánh/ngày. `sales.confirm_order`, `sales.pay_order` và `sales.change_status` lấy timestamp nghiệp vụ ngay sau khi lấy row lock trên đơn; HR permission (với operation có kiểm quyền) và thời điểm ghi nhận dùng cùng timestamp. Test dùng hai kết nối, giữ row lock rồi xác nhận timestamp/HR audit sau khi nhả khóa.
 
 Khi đổi người phụ trách, nhân viên mới phải thuộc đúng chi nhánh, có `DANG_LAM` và chưa phụ trách chi nhánh khác. Không chuyển chi nhánh hoặc xóa nhân viên phụ trách nếu chưa có người thay thế. Quy tắc này hiện là SQL nghiệp vụ HR theo R1/B02, không thay đổi DDL foundation.
 
 ### Quy ước migration
 
-Leader cấp số migration tuần tự sau khi kiểm tra nhánh mới nhất. Thành viên gửi DDL đề xuất trong PR; leader đặt tên `NNN_mo_ta.sql`, review dependency/checksum rồi merge. Không sửa migration đã áp dụng.
+Migration `004_install_business_objects.sql` cài HR & Analytics → Inventory → Sales trong một transaction do runner quản lý. Preflight từ chối object trùng tên trong schema đích và mọi dòng bán lịch sử thiếu công thức. Sau cài đặt, migration khởi tạo `seq_sales_order_id` và `seq_inventory_receipt` từ hậu tố hợp lệ lớn nhất cộng một bằng `ALTER SEQUENCE ... RESTART WITH`, rồi smoke-test toàn bộ object và ba hàm dùng chung mà không ghi dữ liệu. Không sửa migration đã áp dụng.
 
-### Điểm còn cần thống nhất khi triển khai
+Migration `005_nonempty_identifiers.sql` khóa tám bảng liên quan, kiểm tra mã hiện hữu không rỗng/toàn whitespace rồi thêm tám CHECK trong transaction của runner. Nếu có mã vi phạm, không tạo constraint hoặc history 005; dữ liệu cũ giữ nguyên. Readiness yêu cầu checksum 005 và đúng tám constraint đã được validate.
 
-1. Cột `path` của `hr.management_tree` dùng `text`, `text[]` hay JSON; các cột `employee_id`, `manager_id`, `depth` đã chốt.
-2. Quy tắc thay thế/cập nhật chênh lệch công thức trong `inventory.save_recipe`; contract hiện yêu cầu kết quả cuối cùng có ít nhất một dòng.
-3. Cấu trúc `reference` theo từng phương thức thanh toán, vì PDF chỉ cho phép NULL với tiền mặt mà không định nghĩa miền phương thức.
+Triển khai database thật yêu cầu backup đã kiểm tra và cửa sổ bảo trì không có tiến trình nghiệp vụ ghi dữ liệu. Preflight bị chặn phải được xử lý ngoài migration theo quyết định riêng; không DROP object, sửa dữ liệu lịch sử hoặc bỏ qua kiểm tra để ép migration chạy.
+
+### Quyết định Sales đã được leader phê duyệt
+
+Các quyết định dưới đây đã được leader xác nhận trong PR #9; đây là quyết định nghiệp vụ, không đồng nghĩa DDL đã được cấp migration hoặc PR đã được nghiệm thu/merge.
+
+1. **D2-01 – Phương thức thanh toán:** chỉ nhận chính xác `TIEN_MAT` và `CHUYEN_KHOAN` (phân biệt hoa thường, không chấp nhận khoảng trắng đầu/cuối). `TIEN_MAT` cho phép `reference=NULL`; nếu có reference thì phải không rỗng/không chỉ whitespace và tối đa 100 ký tự. `CHUYEN_KHOAN` bắt buộc reference không chỉ whitespace, tối đa 100 ký tự. Không tích hợp cổng/ngân hàng.
+2. **D2-02 – Hủy đơn:** chỉ hủy `NHAP` hoặc `DA_XAC_NHAN` khi `CHUA_THANH_TOAN`. Không hủy đơn đã thanh toán, đang chế biến, hoàn tất hoặc đã hủy. Vẫn kiểm quyền `SELL` và khóa dòng đơn.
+3. **D2-03 – Phạm vi MVP:** mỗi đơn chỉ có một lần thanh toán thành công và một phương thức; chống thanh toán trùng. Split payment và refund toàn phần/một phần được DEFERRED, không thay đổi schema trong PR này.
+
+### Quyết định chung đã được leader phê duyệt
+
+Các quy ước HR/Analytics và Inventory nêu trên đã được leader phê duyệt tại [biên bản quyết định chung ngày 02/12/2026](https://github.com/theanh-28/food-beverage-chain-management/pull/9#issuecomment-7345682516). Phê duyệt này chốt contract MVP nhưng không cấp số migration, không duyệt DDL migration và không bật Registry runtime.
+
+### Findings M3A đã giải quyết tại M3B
+
+- Decimal được trả bằng JSON string chính xác, không đi qua float. Frontend M4 không ép chuỗi decimal qua JavaScript Number nếu cần độ chính xác.
+- `/ready` phân biệt foundation 001–003 với business schema 001–004 và từ chối checksum/object không hoàn chỉnh.
+- `sales.update_line` trả `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status`; client gọi `sales.order_detail` sau mutation để đọc note, lines và tổng tiền chính thức.
