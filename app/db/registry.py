@@ -5,7 +5,7 @@ from typing import Literal
 
 OperationStatus = Literal["PENDING", "IMPLEMENTED"]
 OperationKind = Literal["query", "write", "function", "procedure"]
-# Sentinel riêng: không truyền tham số khác với truyền NULL tường minh.
+# Dấu hiệu MISSING riêng: không truyền tham số khác với truyền NULL tường minh.
 MISSING = object()
 
 
@@ -38,7 +38,7 @@ class Operation:
     params: tuple[ParamSpec, ...] = ()
 
 
-# Đặc tả tham số theo module: API không nhận placeholder ngoài danh sách này.
+# Đặc tả tham số theo module: API không nhận chỗ giữ chỗ ngoài danh sách này.
 PARAMS: dict[str, tuple[ParamSpec, ...]] = {
     "sales.list_orders": (
         ParamSpec("branch_id", "string", default=None),
@@ -206,10 +206,10 @@ def register_operation(
     description: str,
     status: OperationStatus = "PENDING",
 ) -> Operation:
-    """Gắn contract tham số vào SQL runtime và mặc định để operation chờ triển khai."""
+    """Gắn contract tham số vào SQL thực thi và mặc định để operation chờ triển khai."""
 
     kind: OperationKind = "query" if "/queries/" in path else "procedure"
-    # SQL file luôn nhận đủ placeholder; default tường minh được giữ nguyên cho contract sau này.
+    # File SQL luôn nhận đủ chỗ giữ chỗ; giá trị mặc định tường minh được giữ cho contract sau này.
     specs = tuple(
         replace(
             item,
@@ -512,7 +512,7 @@ OPERATIONS = (
 )
 
 # Danh sách 38 operation đã có SQL thực thi và được nghiệm thu. Việc đánh dấu
-# IMPLEMENTED không cấp quyền chạy SQL ngoài allowlist ở trên.
+# IMPLEMENTED không cấp quyền chạy SQL ngoài danh sách cho phép ở trên.
 IMPLEMENTED_BUSINESS_IDS = {
     "sales.list_orders", "sales.order_detail", "sales.create_draft", "sales.add_line",
     "sales.update_line", "sales.delete_line", "sales.update_order", "sales.confirm_order",

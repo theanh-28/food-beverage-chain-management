@@ -29,7 +29,7 @@ class OperationRequest(BaseModel):
 def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[str, Any]:
     """Kiểm contract, chuyển kiểu và ánh xạ lỗi SQL cho một operation đã đăng ký."""
 
-    # Không nhận SQL tự do: tên operation phải nằm trong allowlist Registry.
+    # Không nhận SQL tự do: mã operation phải nằm trong danh sách cho phép của Registry.
     operation = get_operation(operation_id)
     if operation is None:
         raise HTTPException(404, {"code": "OPERATION_NOT_FOUND", "message": "Không tìm thấy SQL operation đã đăng ký."})
@@ -38,7 +38,7 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     if settings.app_mode == "preview":
         raise HTTPException(501, {"code": "PREVIEW_SQL_DISABLED", "message": "Preview Mode không thực thi SQL hoặc thao tác ghi.", "operation": operation_id})
     supplied = dict(params)
-    # Default chỉ áp dụng khi key vắng; NULL tường minh đi qua kiểm nullable.
+    # Giá trị mặc định chỉ áp dụng khi trường vắng; NULL tường minh phải qua kiểm tra nullable.
     for spec in operation.params:
         if spec.name not in supplied and spec.default is not MISSING:
             supplied[spec.name] = spec.default
@@ -49,7 +49,7 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
     if unknown:
         raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": "Có tham số không thuộc contract.", "fields": sorted(unknown)})
     adapted = dict(supplied)
-    # Ép kiểu ở biên API trước khi Psycopg bind. bool không được coi là integer,
+    # Ép kiểu ở biên API trước khi Psycopg gắn tham số. bool không được coi là integer,
     # dù Python định nghĩa bool là lớp con của int.
     for spec in operation.params:
         value = supplied.get(spec.name)

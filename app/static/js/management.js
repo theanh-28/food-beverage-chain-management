@@ -1,5 +1,5 @@
-// State và cấu hình trang nhân sự/sản phẩm. busy chặn ghi lặp; serial và
-// editorSerial chặn response cũ ghi vào selection hoặc editor mới.
+// Trạng thái và cấu hình trang nhân sự/sản phẩm. busy ngăn ghi lặp;
+// serial và editorSerial ngăn phản hồi cũ ghi vào lựa chọn hoặc biểu mẫu sửa mới.
 const api = window.businessApi;
 const isHr = document.body.dataset.page === "employees";
 const state = {
@@ -304,7 +304,7 @@ function values(form) {
   return Object.fromEntries(new FormData(form));
 }
 function changed(current, original, keys, nullable = []) {
-  // Partial update: key không đổi được bỏ khỏi payload; NULL tường minh có
+  // Cập nhật một phần: trường không đổi được bỏ khỏi dữ liệu gửi đi; NULL tường minh có
   // nghĩa khác với key vắng trong function JSONB của HR/Inventory.
   const result = {};
   keys.forEach((key) => {
@@ -316,7 +316,7 @@ function changed(current, original, keys, nullable = []) {
   return result;
 }
 async function submit(event) {
-  // Không gửi mutation đồng thời; sau khi ghi, tải lại dữ liệu từ SQL.
+  // Không gửi thao tác ghi đồng thời; sau khi ghi, tải lại dữ liệu từ SQL.
   event.preventDefault();
   if (state.busy) return;
   const { kind, record } = state.editing;
@@ -468,7 +468,7 @@ async function submit(event) {
   }
 }
 async function load() {
-  // Serial hóa phản hồi theo lượt tải để lựa chọn mới không bị response cũ đè.
+  // Đánh dấu phản hồi theo lượt tải để lựa chọn mới không bị phản hồi cũ đè.
   if (!api.isReady()) return;
   const serial = ++state.serial;
   if (isHr) {

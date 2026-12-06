@@ -46,7 +46,7 @@ def main():
         wait_ready()
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
-            # Browser cố ý dùng New York để phát hiện code đọc nhầm timezone
+            # Trình duyệt cố ý dùng New York để phát hiện mã đọc nhầm múi giờ
             # của hệ điều hành thay cho giờ nghiệp vụ Việt Nam.
             context = browser.new_context(timezone_id="America/New_York")
             page = context.new_page()

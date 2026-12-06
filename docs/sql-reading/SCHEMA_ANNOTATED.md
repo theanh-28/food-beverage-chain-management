@@ -20,19 +20,24 @@ cho phép tạo cặp hợp lệ trong cùng transaction; rollback cả cặp n�
 ```sql
 -- PK là mã chi nhánh; thông tin liên hệ và ngày khai trương luôn bắt buộc.
 CREATE TABLE chi_nhanh (
+  -- Khóa chính nhận diện chi nhánh trong nhân sự, đơn và nhập hàng.
   ma_cn varchar(20) PRIMARY KEY,
+  -- Tên/liên hệ, ngày mở cửa và trạng thái bắt buộc để vận hành.
   ten_cn varchar(120) NOT NULL,
   dia_chi_cn text NOT NULL,
   sdt_cn varchar(20) NOT NULL,
   ngay_khai_truong date NOT NULL,
   trang_thai_cn varchar(20) NOT NULL,
+  -- UNIQUE không cho một nhân viên phụ trách hai chi nhánh.
   ma_nv_phu_trach varchar(20) NOT NULL UNIQUE,
+  -- CHECK chỉ giới hạn miền trạng thái; người phụ trách hợp lệ cần function HR.
   CONSTRAINT ck_chi_nhanh_status
     CHECK (trang_thai_cn IN ('HOAT_DONG','NGUNG_HOAT_DONG'))
 );
 
 -- FK tự tham chiếu cho phép không có cấp trên ở nút gốc.
 CREATE TABLE nhan_vien (
+  -- Khóa chính của hồ sơ; email ở 001 tạm UNIQUE, 003 sẽ bỏ UNIQUE.
   ma_nv varchar(20) PRIMARY KEY,
   ho_ten varchar(120) NOT NULL,
   sdt_nv varchar(20) NOT NULL,
@@ -40,13 +45,16 @@ CREATE TABLE nhan_vien (
   ngay_vao_lam date NOT NULL,
   trang_thai_nv varchar(20) NOT NULL,
   chuc_vu varchar(80) NOT NULL,
+  -- numeric giữ chính xác tiền lương; CHECK từ chối giá trị âm.
   luong_ca_nhan numeric(14,2) NOT NULL CHECK (luong_ca_nhan >= 0),
+  -- Cấp trên có thể NULL ở gốc cây quản lý.
   ma_cn varchar(20) NOT NULL,
   ma_nv_cap_tren varchar(20),
   CONSTRAINT ck_nhan_vien_status
     CHECK (trang_thai_nv IN ('DANG_LAM','NGUNG_LAM')),
   CONSTRAINT ck_khong_tu_quan_ly
     CHECK (ma_nv_cap_tren IS NULL OR ma_nv_cap_tren <> ma_nv),
+  -- Hai FK được kiểm cuối giao dịch để tạo nhân viên và chi nhánh có tham chiếu vòng.
   CONSTRAINT fk_nv_cn FOREIGN KEY (ma_cn) REFERENCES chi_nhanh(ma_cn)
     DEFERRABLE INITIALLY DEFERRED,
   CONSTRAINT fk_nv_cap_tren FOREIGN KEY (ma_nv_cap_tren) REFERENCES nhan_vien(ma_nv)
@@ -72,9 +80,11 @@ khi tổng hợp tồn kho; không cộng trực tiếp g và ml thành một đ
 
 ```sql
 CREATE TABLE nha_cung_cap (
+  -- Khóa chính được phiếu nhập tham chiếu.
   ma_ncc varchar(20) PRIMARY KEY,
   ten_ncc varchar(160) NOT NULL,
   sdt_ncc varchar(20) NOT NULL,
+  -- Email có thể chưa được cung cấp; các trường liên hệ còn lại bắt buộc.
   email_ncc varchar(254),
   dia_chi_ncc text NOT NULL,
   trang_thai_ncc varchar(20) NOT NULL,
@@ -83,6 +93,7 @@ CREATE TABLE nha_cung_cap (
 );
 
 CREATE TABLE nguyen_lieu (
+  -- Đơn vị g/ml đi cùng số lượng; không cộng hai đơn vị thành một tổng chung.
   ma_nl varchar(20) PRIMARY KEY,
   ten_nl varchar(160) NOT NULL,
   don_vi_tinh varchar(30) NOT NULL,
@@ -93,12 +104,14 @@ CREATE TABLE nguyen_lieu (
 );
 
 CREATE TABLE san_pham (
+  -- Loại sản phẩm quyết định quan hệ món chính/topping ở function Sales.
   ma_sp varchar(20) PRIMARY KEY,
   ten_mon varchar(160) NOT NULL,
   kich_co varchar(30) NOT NULL,
   loai_sp varchar(20) NOT NULL,
   mo_ta_sp text,
   trang_thai_sp varchar(20) NOT NULL,
+  -- Giá tiền dùng numeric thay cho số thực để tránh sai số nhị phân.
   gia_ban numeric(14,2) NOT NULL CHECK (gia_ban >= 0),
   CONSTRAINT ck_loai_sp CHECK (loai_sp IN ('DO_UONG','DO_AN_VAT','TOPPING')),
   CONSTRAINT ck_sp_status CHECK (trang_thai_sp IN ('DANG_BAN','NGUNG_BAN'))
@@ -110,38 +123,48 @@ công thức và bảo toàn công thức khi sản phẩm đã xuất hiện tr
 
 ## 3. Phiếu nhập, đơn hàng và phân công
 
-`phieu_nhap` là header của một lần nhận hàng, dùng `timestamptz` để lưu thời điểm
+`phieu_nhap` là phần thông tin chung của một lần nhận hàng, dùng `timestamptz` để lưu thời điểm
 thực. `don_hang` tách trạng thái xử lý khỏi trạng thái thanh toán, giữ thông tin
 khách tùy kênh và giá trị giảm giá. `phan_cong` dùng khóa ghép `(ma_nv, so_pc)`:
 số phân công chỉ duy nhất trong phạm vi một nhân viên.
 
 ```sql
 CREATE TABLE phieu_nhap (
+  -- Thông tin chung của phiếu; dòng nguyên liệu ở chi_tiet_nhap.
   so_phieu varchar(20) PRIMARY KEY,
+  -- timestamptz lưu thời điểm thực; quyền nhập được function kiểm theo thời điểm này.
   thoi_diem_nhap timestamptz NOT NULL,
   ghi_chu_nhap text,
   ma_ncc varchar(20) NOT NULL REFERENCES nha_cung_cap(ma_ncc),
+  -- FK bảo toàn tham chiếu; trạng thái NCC và quyền/ca cần function kiểm thêm.
   ma_cn varchar(20) NOT NULL REFERENCES chi_nhanh(ma_cn),
   ma_nv_nhan varchar(20) NOT NULL REFERENCES nhan_vien(ma_nv)
 );
 
 CREATE TABLE don_hang (
+  -- Mã đơn là PK; số phục vụ có phạm vi chi nhánh/ngày nghiệp vụ ở index riêng.
   ma_don varchar(20) PRIMARY KEY,
+  -- Thời điểm tạo có múi giờ; CHECK chỉ yêu cầu số phục vụ dương.
   thoi_diem_tao timestamptz NOT NULL,
   so_phuc_vu integer NOT NULL CHECK (so_phuc_vu > 0),
   kenh_ban varchar(20) NOT NULL,
+  -- Trạng thái xử lý độc lập với trạng thái thanh toán.
   trang_thai_don varchar(20) NOT NULL,
+  -- Thông tin khách có thể NULL cho tại chỗ/mang đi; giao hàng cần function kiểm đủ.
   ten_khach varchar(120),
   sdt_khach varchar(20),
   dia_chi_nhan text,
+  -- Mặc định không giảm; function giới hạn phần trăm và tính tiền giảm thực tế.
   loai_giam varchar(20) NOT NULL DEFAULT 'KHONG_GIAM',
   gia_tri_giam numeric(14,2) NOT NULL DEFAULT 0 CHECK (gia_tri_giam >= 0),
   phuong_thuc_tt varchar(30),
   thoi_diem_tt timestamptz,
+  -- Phương thức/thời điểm có thể NULL trước khi thanh toán.
   trang_thai_tt varchar(20) NOT NULL DEFAULT 'CHUA_THANH_TOAN',
   ma_tham_chieu varchar(100),
   ma_cn varchar(20) NOT NULL REFERENCES chi_nhanh(ma_cn),
   ma_nv_lap varchar(20) NOT NULL REFERENCES nhan_vien(ma_nv),
+  -- Các CHECK bảo vệ miền giá trị; state machine và thanh toán một lần ở Sales.
   CONSTRAINT ck_kenh_ban CHECK (kenh_ban IN ('TAI_CHO','MANG_DI','GIAO_HANG')),
   CONSTRAINT ck_tt_don
     CHECK (trang_thai_don IN ('NHAP','DA_XAC_NHAN','DANG_CHE_BIEN','HOAN_TAT','HUY')),
@@ -154,6 +177,7 @@ CREATE UNIQUE INDEX uq_don_hang_phuc_vu_ngay
   ON don_hang (ma_cn, ((thoi_diem_tao AT TIME ZONE 'Asia/Bangkok')::date), so_phuc_vu);
 
 CREATE TABLE phan_cong (
+  -- so_pc chỉ duy nhất trong phạm vi nhân viên nhờ khóa chính ghép.
   ma_nv varchar(20) NOT NULL REFERENCES nhan_vien(ma_nv),
   so_pc integer NOT NULL CHECK (so_pc > 0),
   ngay_lam date NOT NULL,
@@ -161,9 +185,11 @@ CREATE TABLE phan_cong (
   gio_ket_thuc time NOT NULL,
   nhiem_vu varchar(160) NOT NULL,
   ma_cn varchar(20) NOT NULL REFERENCES chi_nhanh(ma_cn),
+  -- Hai UNIQUE chặn trùng mốc; function HR mới chặn mọi khoảng chồng nhau.
   PRIMARY KEY (ma_nv, so_pc),
   UNIQUE (ma_nv, ngay_lam, gio_bat_dau),
   UNIQUE (ma_nv, ngay_lam, gio_ket_thuc),
+  -- CHECK chỉ đảm bảo thứ tự giờ trong một ca, chưa xét ca khác.
   CONSTRAINT ck_gio_phan_cong CHECK (gio_ket_thuc > gio_bat_dau)
 );
 ```
@@ -186,44 +212,54 @@ function/trigger Sales và Inventory kiểm quan hệ món chính–topping và 
 
 ```sql
 CREATE TABLE dong_don (
+  -- Một đơn có nhiều dòng; số dòng chỉ duy nhất bên trong mã đơn.
   ma_don varchar(20) NOT NULL,
   so_dong integer NOT NULL CHECK (so_dong > 0),
   ma_sp varchar(20) NOT NULL REFERENCES san_pham(ma_sp),
   so_luong integer NOT NULL CHECK (so_luong > 0),
+  -- Giá tại giao dịch dùng numeric; không bị ảnh hưởng khi danh mục đổi giá.
   don_gia_chot numeric(14,2) NOT NULL CHECK (don_gia_chot >= 0),
   ghi_chu_mon text,
   so_dong_cha integer,
   PRIMARY KEY (ma_don, so_dong),
   FOREIGN KEY (ma_don) REFERENCES don_hang(ma_don),
+  -- FK ghép không cho dòng cha thuộc đơn khác; loại món cha do function kiểm.
   FOREIGN KEY (ma_don, so_dong_cha) REFERENCES dong_don(ma_don, so_dong)
 );
 
 CREATE TABLE nhan_vien_quyen (
+  -- Khóa ghép không cho cấp trùng cùng mã quyền cho một nhân viên.
   ma_nv varchar(20) NOT NULL REFERENCES nhan_vien(ma_nv),
   quyen_thao_tac varchar(40) NOT NULL,
   PRIMARY KEY (ma_nv, quyen_thao_tac)
 );
 
 CREATE TABLE chi_tiet_nhap (
+  -- Khóa ghép cho phép mỗi nguyên liệu xuất hiện một lần trên một phiếu.
   so_phieu varchar(20) NOT NULL REFERENCES phieu_nhap(so_phieu),
   ma_nl varchar(20) NOT NULL REFERENCES nguyen_lieu(ma_nl),
   so_luong_nhap numeric(14,3) NOT NULL CHECK (so_luong_nhap > 0),
+  -- Đơn giá giữ chính xác hai chữ số thập phân; số lượng giữ ba chữ số.
   don_gia_nhap numeric(14,2) NOT NULL CHECK (don_gia_nhap >= 0),
   PRIMARY KEY (so_phieu, ma_nl)
 );
 
 CREATE TABLE cong_thuc (
+  -- Khóa ghép: một nguyên liệu chỉ có một định lượng trong một sản phẩm.
   ma_sp varchar(20) NOT NULL REFERENCES san_pham(ma_sp),
   ma_nl varchar(20) NOT NULL REFERENCES nguyen_lieu(ma_nl),
   dinh_luong numeric(14,3) NOT NULL CHECK (dinh_luong > 0),
+  -- CHECK bảo vệ lượng dương; việc khóa công thức sau lần bán đầu ở function.
   PRIMARY KEY (ma_sp, ma_nl)
 );
 
 -- Bảng này chỉ lưu ngưỡng cấu hình, không lưu số lượng tồn suy diễn.
 CREATE TABLE ton (
+  -- Cặp chi nhánh/nguyên liệu chỉ lưu ngưỡng cảnh báo, không lưu lượng tồn.
   ma_cn varchar(20) NOT NULL REFERENCES chi_nhanh(ma_cn),
   ma_nl varchar(20) NOT NULL REFERENCES nguyen_lieu(ma_nl),
   nguong_toi_thieu numeric(14,3) NOT NULL CHECK (nguong_toi_thieu >= 0),
+  -- Khi chưa có hàng, view Inventory dùng ngưỡng mặc định 0.
   PRIMARY KEY (ma_cn, ma_nl)
 );
 ```
@@ -266,7 +302,7 @@ CREATE UNIQUE INDEX uq_don_hang_phuc_vu_ngay
         so_phuc_vu
     );
 
--- 005: tám CHECK được cài sau preflight và khóa bảng; biểu thức giống source.
+-- 005: tám CHECK được cài sau bước kiểm tra trước và khóa bảng; biểu thức giống mã nguồn.
 ALTER TABLE chi_nhanh ADD CONSTRAINT ck_chi_nhanh_ma_cn_nonempty
     CHECK (ma_cn ~ U&'[^[:space:]\0085\00A0\2007\202F]');
 ALTER TABLE nhan_vien ADD CONSTRAINT ck_nhan_vien_ma_nv_nonempty

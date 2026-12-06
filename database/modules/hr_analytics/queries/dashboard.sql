@@ -1,7 +1,10 @@
--- analytics.dashboard (R15): trả một dòng tổng quan. NULL bỏ giới hạn tương ứng.
--- Input: branch_id?, date_from?, date_to?. Output: doanh thu, số đơn đã trả,
--- số cặp dưới ngưỡng và sản phẩm bán chạy nhất; chỉ đọc view/function HR/Inventory/Sales.
--- Ngày bán lấy theo thời điểm thanh toán tại Việt Nam.
+-- Chức năng analytics.dashboard: đọc một dòng tổng quan (yêu cầu R15).
+-- Quy tắc B07/B13: tồn suy diễn từ nhập hàng, công thức và đơn hoàn tất;
+-- không lưu lượng tồn dư thừa. Doanh thu chỉ tính đơn đã thanh toán.
+-- branch_id, date_from, date_to là bộ lọc tùy chọn; NULL bỏ giới hạn tương ứng.
+-- Kết quả gồm doanh thu, số đơn, số cặp dưới ngưỡng và sản phẩm bán chạy nhất.
+-- Ngày doanh thu là ngày thanh toán tại Việt Nam. CTE payments gọi tổng tiền
+-- của Sales; low_stock gọi Inventory; top_product gọi báo cáo HR.
 WITH payments AS (
     -- Sales cung cấp số phải trả chính thức của mỗi đơn.
     SELECT count(*) AS order_count, coalesce(sum(t.amount_due), 0) AS revenue
@@ -11,7 +14,8 @@ WITH payments AS (
       AND (%(date_from)s::date IS NULL OR o.paid_on >= %(date_from)s)
       AND (%(date_to)s::date IS NULL OR o.paid_on <= %(date_to)s)
 ), low_stock AS (
-    -- Đếm các cặp từ Inventory. Cặp chưa có TON dùng ngưỡng 0 theo D2-02.
+    -- Đếm các cặp từ Inventory; theo quyết định D2-02, cặp chưa cấu hình
+    -- trong ton có ngưỡng mặc định 0 và chỉ cảnh báo khi tồn nhỏ hơn ngưỡng.
     SELECT count(*) AS low_stock_count
     FROM fn_calculate_inventory(%(branch_id)s::text, %(date_from)s::date, %(date_to)s::date) i
     LEFT JOIN ton ON ton.ma_cn = i.branch_id AND ton.ma_nl = i.ingredient_id

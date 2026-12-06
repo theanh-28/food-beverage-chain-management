@@ -10,6 +10,13 @@ Registry/API/script **thiếu giải thích invariant**; `management.js`,
 test transaction/concurrency được bổ sung mô tả cơ chế khóa. Bảng dưới ghi
 kết quả rà soát sau khi thực hiện các bổ sung trong branch này.
 
+Vòng hoàn thiện trên PR #11 đã đối chiếu **38/38 file SQL operation** với
+`BUSINESS_RULES.md` và `SQL_CONTRACTS.md`: 10 HR, 4 Analytics, 14 Inventory,
+10 Sales. Mỗi file có lời giải thích chức năng, tham số, kết quả, quy tắc
+nghiệp vụ và cơ chế SQL phù hợp độ phức tạp. Các hàng SQL operation trong bảng
+dưới được đánh dấu đã bổ sung chú giải; file fixture/technical vẫn được phân
+biệt với operation nghiệp vụ. Không đổi token SQL thực thi.
+
 | File | Nhóm | Kết quả audit |
 | --- | --- | --- |
 | `.env.example` | Cấu hình | Đã rà soát; giữ nguyên |
@@ -48,31 +55,31 @@ kết quả rà soát sau khi thực hiện các bổ sung trong branch này.
 | `database/modules/hr_analytics/procedures/save_employee.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/hr_analytics/procedures/save_permissions.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/hr_analytics/queries/dashboard.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
-| `database/modules/hr_analytics/queries/employee_detail.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/hr_analytics/queries/inventory_flow.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/hr_analytics/queries/list_assignments.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/hr_analytics/queries/list_branches.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/hr_analytics/queries/list_employees.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/hr_analytics/queries/list_permissions.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
+| `database/modules/hr_analytics/queries/employee_detail.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/hr_analytics/queries/inventory_flow.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/hr_analytics/queries/list_assignments.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/hr_analytics/queries/list_branches.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/hr_analytics/queries/list_employees.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/hr_analytics/queries/list_permissions.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/hr_analytics/queries/management_tree.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/hr_analytics/queries/revenue.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/hr_analytics/queries/top_products.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/hr_analytics/tests/report_fixture.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
 | `database/modules/inventory/inventory_objects.sql` | SQL object | Frozen; chú giải bên ngoài |
-| `database/modules/inventory/procedures/create_receipt.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/procedures/save_ingredient.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/procedures/save_product.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/procedures/save_recipe.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/procedures/save_supplier.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/procedures/update_threshold.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/list_ingredients.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/list_products.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/list_receipts.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/list_stock.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/list_suppliers.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/low_stock.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/product_detail.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
-| `database/modules/inventory/queries/receipt_detail.sql` | SQL runtime/fixture | Có header/fixture; giữ nguyên |
+| `database/modules/inventory/procedures/create_receipt.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/procedures/save_ingredient.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/procedures/save_product.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/procedures/save_recipe.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/procedures/save_supplier.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/procedures/update_threshold.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/list_ingredients.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/list_products.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/list_receipts.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/list_stock.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/list_suppliers.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/low_stock.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/product_detail.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
+| `database/modules/inventory/queries/receipt_detail.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/inventory/tests/fixture.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/sales/procedures/add_line.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |
 | `database/modules/sales/procedures/change_status.sql` | SQL runtime/fixture | Đã bổ sung chú giải hoặc định dạng |

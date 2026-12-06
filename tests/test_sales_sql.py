@@ -117,8 +117,8 @@ def test_sales_happy_path_and_order_totals(database_url):
     with _sales_isolated_connection(database_url) as conn:
         try:
             with conn.cursor() as cur:
-                # HR owns the real implementation. This transaction-local stub lets CI
-                # exercise Sales before the HR migration is merged.
+                # Bài thử Sales dùng hàm kiểm quyền giả lập trong giao dịch cách ly.
+                # Kiểm quyền thực tế thuộc HR và được kiểm riêng ở bài thử tích hợp.
                 cur.execute(
                     """
                     CREATE OR REPLACE FUNCTION fn_check_employee_permission(
@@ -129,8 +129,8 @@ def test_sales_happy_path_and_order_totals(database_url):
                 )
                 cur.execute(objects)
 
-                # Deferred branch/employee FKs allow the circular manager relationship
-                # to be seeded within this transaction.
+                # Khóa ngoại deferred cho phép tạo chi nhánh và nhân viên phụ trách
+                # có tham chiếu vòng trong cùng một giao dịch.
                 cur.execute(
                     """
                     INSERT INTO chi_nhanh
@@ -157,7 +157,7 @@ def test_sales_happy_path_and_order_totals(database_url):
                 order_id, _, status, _ = cur.fetchone()
                 assert status == "NHAP"
 
-                # A drink line must have quantity exactly one.
+                # Mỗi dòng đồ uống chỉ được có số lượng bằng một.
                 try:
                     with conn.transaction():
                         cur.execute(
@@ -229,7 +229,7 @@ def test_sales_happy_path_and_order_totals(database_url):
                 assert payment[1] == "DA_THANH_TOAN"
                 assert payment[3] == 90
 
-                # The row lock/state check must prevent a second payment.
+                # Khóa hàng và kiểm trạng thái phải từ chối lần thanh toán thứ hai.
                 try:
                     with conn.transaction():
                         cur.execute(
@@ -253,7 +253,7 @@ def test_sales_happy_path_and_order_totals(database_url):
                 )
                 assert cur.fetchone()[1] == "HOAN_TAT"
         finally:
-            # The test must not leave fixtures, functions, or tables behind.
+            # Hoàn tác dữ liệu và object thử nghiệm để không ảnh hưởng bài thử khác.
             conn.rollback()
 
 
@@ -530,8 +530,8 @@ def test_sales_validation_rules_and_price_snapshot(database_url):
                     "discount percentage above 100 was accepted",
                 )
 
-                # Confirmation snapshots the current catalog price. Later catalog
-                # changes must not rewrite the confirmed order line.
+                # Lúc xác nhận, giá danh mục được chốt vào dòng đơn.
+                # Đổi giá danh mục sau đó không được sửa giá của dòng đã xác nhận.
                 cur.execute(
                     "UPDATE san_pham SET gia_ban=60 WHERE ma_sp='SP_EDGE_FOOD'"
                 )
@@ -738,8 +738,8 @@ def test_sales_payment_lock_with_two_connections(database_url):
         first_connection.execute("SET statement_timeout = '8s'")
         first_pid = first_connection.execute("SELECT pg_backend_pid()").fetchone()[0]
 
-        # Hold the branch/day advisory lock in the first transaction while a
-        # second connection attempts to allocate a service number for the same day.
+        # Kết nối thứ nhất giữ khóa tư vấn theo chi nhánh/ngày trong giao dịch;
+        # kết nối thứ hai phải chờ khi xin số phục vụ của cùng ngày.
         first_draft = first_connection.execute(
             "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
             (branch_id, employee_id),
@@ -846,8 +846,8 @@ def test_sales_payment_lock_with_two_connections(database_url):
             ).fetchone()[0]
             assert paid_count == 1
 
-            # Inventory commits the type change first. Sales must wait, reread the
-            # updated row, and reject a quantity that is invalid for the new type.
+            # Inventory xác nhận đổi loại sản phẩm trước. Sales phải chờ, đọc lại
+            # hàng đã đổi và từ chối số lượng không hợp lệ với loại mới.
             inventory_first_order = first_connection.execute(
                 "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
                 (branch_id, employee_id),
@@ -910,8 +910,8 @@ def test_sales_payment_lock_with_two_connections(database_url):
                     inventory_connection.close()
                 inventory_executor.shutdown(wait=True, cancel_futures=True)
 
-            # Sales commits its line first. Inventory's FOR UPDATE must wait, then
-            # observe the existing order line and reject a product-type change.
+            # Sales xác nhận dòng đơn trước. Khóa FOR UPDATE của Inventory phải chờ,
+            # thấy dòng đã bán và từ chối đổi loại sản phẩm.
             sales_first_order = first_connection.execute(
                 "SELECT * FROM fn_sales_create_draft(%s,%s,'MANG_DI','{}'::jsonb)",
                 (branch_id, employee_id),
@@ -981,8 +981,8 @@ def test_sales_payment_lock_with_two_connections(database_url):
             executor.shutdown(wait=True, cancel_futures=True)
 
     finally:
-        # All test objects and fixtures live in this unique schema. Never issue
-        # fixture DELETE statements against the default/public schema.
+        # Mọi object và dữ liệu thử nằm trong schema riêng; không xóa dữ liệu
+        # thử ở schema public mặc định.
         with psycopg.connect(database_url, autocommit=True) as admin:
             admin.execute(f"DROP SCHEMA IF EXISTS {schema_sql} CASCADE")
 

@@ -1,15 +1,15 @@
-# Hướng dẫn đọc source MVP
+# Hướng dẫn đọc mã nguồn MVP
 
 Đây là điểm bắt đầu cho thành viên cần giải thích mã nguồn khi bảo vệ đồ án.
 Baseline nghiệp vụ đã nghiệm thu: `a7e48572036d6b97e739fa56c8981e191b3713df`.
-Danh sách từng file và kết quả rà soát nằm tại [kiểm kê source](SOURCE_AUDIT.md).
-PostgreSQL là nguồn dữ liệu chính thức; frontend chỉ dựng payload và trình bày
+Danh sách từng file và kết quả rà soát nằm tại [kiểm kê mã nguồn](SOURCE_AUDIT.md).
+PostgreSQL là nguồn dữ liệu chính thức; giao diện chỉ dựng dữ liệu gửi đi và trình bày
 kết quả. Các bản chú giải là tài liệu đọc, không phải migration thực thi.
 
 ## Cấu trúc và thứ tự đọc
 
 1. [Đặc tả database](DATABASE_SPEC.md), [quy tắc nghiệp vụ](BUSINESS_RULES.md)
-   và [SQL contract](SQL_CONTRACTS.md): hiểu R1–R15/B01–B13, tên bảng và input/output.
+   và [SQL contract](SQL_CONTRACTS.md): hiểu R1–R15/B01–B13, tên bảng, đầu vào và kết quả.
 2. [Schema chú giải](sql-reading/SCHEMA_ANNOTATED.md): 13 bảng, khóa, CHECK, FK,
    thay đổi của migration 003/005. Đọc cùng migration 001–005 trong
    `database/migrations/`; **không chỉnh migration cũ** vì runner kiểm SHA-256.
@@ -66,6 +66,25 @@ số lượng tồn suy diễn.
 - Đối chứng SQL, seed và EXPLAIN: `scripts/mvp_acceptance.py`, kết quả tại
   [MVP acceptance](MVP_ACCEPTANCE.md).
 - Browser với PostgreSQL thử nghiệm: `scripts/browser_smoke.py`.
+
+## Thuật ngữ dùng khi đọc mã
+
+- **R1–R15** là mã yêu cầu nghiệp vụ; **B01–B13** là mã quy tắc nghiệp vụ.
+  Mã giúp truy vết, còn nội dung đầy đủ nằm trong
+  [DATABASE_SPEC.md](DATABASE_SPEC.md) và [BUSINESS_RULES.md](BUSINESS_RULES.md).
+- **Khóa chính (Primary Key, PK)** xác định một hàng; **khóa ngoại (Foreign Key, FK)**
+  bảo vệ tham chiếu giữa các bảng. Khóa ghép dùng nhiều cột để định danh hoặc
+  bảo vệ một quan hệ trong đúng phạm vi đơn hàng, chi nhánh hay phiếu nhập.
+- **Giao dịch (transaction)** gộp nhiều thao tác thành một lần xác nhận.
+  **Hoàn tác (rollback)** đưa dữ liệu đã ghi trong giao dịch lỗi về trạng thái trước đó.
+- **Khóa cấp dòng (row-level locking)** buộc các giao dịch cùng sửa một hàng
+  phải chờ nhau. **Khóa tư vấn (advisory lock)** được dùng khi cấp số phục vụ
+  theo chi nhánh và ngày, kể cả lúc chưa có hàng đơn nào để khóa.
+- **Recursive CTE** là truy vấn đệ quy dùng để duyệt cây quản lý nhân viên.
+  **JSONB** là kiểu dữ liệu JSON của PostgreSQL; **Decimal/numeric** giữ phép
+  tính tiền chính xác theo hệ thập phân.
+- **Registry** là danh sách các operation API được phép chạy. **Executor**
+  đọc file SQL tương ứng và gắn tham số bằng Psycopg, thay vì nhận SQL tự do.
 
 Trước khi trình diễn, dựng database thử nghiệm mới hoặc chuẩn bị ca đúng ngày
 cho nhân viên demo; seed idempotent không tự dời ca mỗi ngày. README có lệnh

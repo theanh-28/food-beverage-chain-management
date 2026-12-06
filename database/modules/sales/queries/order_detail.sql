@@ -1,6 +1,11 @@
--- R6-R10/B06-B11: trả một header đơn cùng customer, tổng tiền và lines JSON; không ghi dữ liệu.
--- Input: order_id. Output: header, tổng tiền, customer và các dòng theo giá chốt.
--- Topping được nối theo (ma_don, so_dong_cha), bảo đảm chỉ tham chiếu dòng cùng đơn.
+-- Chức năng: Đọc thông tin chung của đơn, tổng tiền và danh sách dòng món.
+-- Yêu cầu R6-R10: Tra cứu kênh bán, món, giảm giá, thanh toán và trạng thái.
+-- Quy tắc B06/B07: Topping gắn với món hợp lệ; tiền hàng dùng giá đã chốt.
+-- Đầu vào order_id là mã đơn cần xem; kết quả gồm một dòng thông tin chung,
+-- customer và lines JSON (mỗi dòng có parent_line nếu là topping).
+-- Truy vấn chỉ trả so_dong_cha, không JOIN dòng cha. Khóa ngoại ghép trong
+-- dong_don bảo đảm dòng cha thuộc cùng đơn; function Sales kiểm loại món cha.
+-- fn_calculate_order_totals tính tiền hàng, giảm thực tế và số phải trả.
 SELECT
     dh.ma_don AS order_id,
     dh.ma_cn AS branch_id,

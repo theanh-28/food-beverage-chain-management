@@ -37,7 +37,7 @@ def main() -> None:
                     if applied[path.name] is None:
                         cursor.execute("UPDATE schema_migrations SET checksum = %s WHERE name = %s", (digest, path.name))
                     continue
-                # Một file migration là đơn vị nguyên tử; lỗi sẽ rollback cả file và dấu vết áp dụng.
+                # Một file migration là đơn vị nguyên tử; lỗi sẽ hoàn tác cả file và dấu vết áp dụng.
                 cursor.execute(path.read_text(encoding="utf-8"))
                 cursor.execute("INSERT INTO schema_migrations (name, checksum) VALUES (%s, %s)", (path.name, digest))
                 print(f"Đã áp dụng {path.name}")

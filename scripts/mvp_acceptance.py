@@ -47,8 +47,8 @@ def main():
     """Cài mới, seed hai lần, đối chiếu API/SQL và dọn schema thử nghiệm."""
 
     base_url = os.environ["DATABASE_URL"]
-    # Mỗi run dùng schema riêng để test thay đổi dữ liệu không ảnh hưởng suite
-    # hoặc một database demo đang phục vụ người dùng.
+    # Mỗi lần chạy dùng schema riêng để bài thử ghi dữ liệu không ảnh hưởng bộ thử
+    # hoặc database mẫu đang phục vụ người dùng.
     schema = "mvp_acceptance_" + uuid4().hex
     with psycopg.connect(base_url, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
@@ -225,8 +225,8 @@ def main():
                 assert (missing_recipe, invalid_topping, inconsistent) == (0, 0, 0)
                 print(f"INTEGRITY: PASS missing_recipe={missing_recipe} invalid_topping={invalid_topping} inconsistent_orders={inconsistent}")
 
-                # Thống kê mới giúp plan phản ánh tập seed 60 đơn; EXPLAIN chỉ
-                # mô tả tập nhỏ này, không chứng minh tải production.
+                # Thống kê mới giúp kế hoạch truy vấn phản ánh tập mẫu 60 đơn; EXPLAIN chỉ
+                # mô tả tập nhỏ này, không chứng minh khả năng chịu tải thực tế.
                 connection.execute("ANALYZE")
                 explain(connection, "orders", "SELECT * FROM don_hang WHERE ma_cn=%s AND thoi_diem_tao >= now()-interval '30 days' ORDER BY thoi_diem_tao DESC", ("CN_DEMO_1",))
                 explain(connection, "order_detail", "SELECT * FROM don_hang d JOIN dong_don l USING(ma_don) WHERE d.ma_don=%s", ("DEMO0001",))
@@ -235,8 +235,8 @@ def main():
                 explain(connection, "management_tree", (ROOT / "database/modules/hr_analytics/queries/management_tree.sql").read_text(encoding="utf-8"), {"employee_id": None})
             print("MVP SQL ACCEPTANCE: PASS")
         finally:
-            # Schema tên ngẫu nhiên chỉ chứa dữ liệu của run này; luôn dọn khi
-            # assertion hoặc browser API phía trên thất bại.
+            # Schema tên ngẫu nhiên chỉ chứa dữ liệu của lần chạy này; luôn dọn khi
+            # phép kiểm hoặc API trình duyệt phía trên thất bại.
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
 

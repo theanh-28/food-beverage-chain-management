@@ -52,13 +52,13 @@ def main():
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise SystemExit("Cần DATABASE_URL trỏ tới database thử nghiệm hoặc database đã được phép seed.")
-    # Ca hiện tại được tính một lần khi seed; chạy lại không chuyển ca sang
-    # ngày mới. Buổi demo ngày khác cần phân công lại hoặc dựng DB demo mới.
+    # Ca hiện tại được tính một lần khi tạo dữ liệu mẫu; chạy lại không chuyển ca
+    # sang ngày mới. Buổi trình diễn ngày khác cần phân công lại hoặc dựng database mẫu mới.
     seed_now = datetime.now(VN)
     today = seed_now.date()
     with psycopg.connect(url) as conn:
         with conn.cursor() as cur:
-            # Hai lần chạy seed cùng lúc phải đi lần lượt trước khi đếm dữ liệu.
+            # Hai lần tạo dữ liệu mẫu đồng thời phải đi lần lượt trước khi đếm dữ liệu.
             cur.execute("SELECT pg_advisory_xact_lock(824671, 4)")
             cur.execute("SELECT name FROM schema_migrations WHERE name = '004_install_business_objects.sql'")
             if cur.fetchone() is None:
@@ -68,7 +68,7 @@ def main():
                 cur.execute(f"SELECT count(*) FROM {table}")
                 counts[table] = cur.fetchone()[0]
             if any(counts.values()):
-                # Chỉ nhận đúng bộ seed cũ; không ghi đè dữ liệu người dùng.
+                # Chỉ nhận đúng bộ dữ liệu mẫu cũ; không ghi đè dữ liệu người dùng.
                 cur.execute("SELECT ma_cn FROM chi_nhanh ORDER BY ma_cn")
                 existing = tuple(row[0] for row in cur.fetchall())
                 cur.execute("SELECT ma_don FROM don_hang ORDER BY ma_don")
@@ -95,7 +95,7 @@ def main():
                 raise RuntimeError("Database đã có dữ liệu ngoài hoặc khác bộ seed; dừng an toàn, không ghi thêm.")
 
             for branch_no, branch_id in enumerate(BRANCHES, 1):
-                # Function HR tạo chi nhánh và quản lý trong một transaction;
+                # Function HR tạo chi nhánh và người phụ trách trong một giao dịch;
                 # các ca lịch sử cho phép phiếu/đơn mẫu đi qua kiểm quyền SQL.
                 manager = f"NV_DEMO_{(branch_no - 1) * 5 + 1:02d}"
                 staff = {

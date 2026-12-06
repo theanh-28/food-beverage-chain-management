@@ -1,5 +1,5 @@
-// State của trang. busy khóa các mutation đồng thời; request nhận diện lần tải
-// mới nhất để response chậm không ghi đè lựa chọn hiện tại.
+// Trạng thái hiện tại của trang. busy ngăn gửi nhiều thao tác ghi cùng lúc.
+// request đánh dấu lần tải dữ liệu mới nhất, tránh phản hồi đến muộn ghi đè lựa chọn.
 const api = window.businessApi;
 const page = document.body.dataset.page;
 const $ = (selector) => document.querySelector(selector);
@@ -100,8 +100,8 @@ function choice(rows, id, label) {
 function formValues(form) {
   return Object.fromEntries(new FormData(form));
 }
-// datetime-local không mang timezone. Mặc định và payload đều dùng giờ Việt Nam,
-// không phụ thuộc timezone của máy chạy browser.
+// datetime-local không mang thông tin múi giờ. Giá trị mặc định và dữ liệu gửi đi dùng giờ Việt Nam,
+// không phụ thuộc múi giờ của máy chạy trình duyệt.
 function vietnamNow() {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Ho_Chi_Minh",
@@ -163,7 +163,7 @@ function toggleDraftCustomer() {
 function open(kind, record = null) {
   if (!api.isReady() || state.busy) return;
   // Editor giữ định danh đơn và dòng tại lúc mở. Selection sau đó không được
-  // đổi đích của request thanh toán/sửa đơn/sửa dòng.
+  // đổi đích của yêu cầu thanh toán/sửa đơn/sửa dòng.
   state.editor = {
     kind,
     record,
@@ -476,7 +476,7 @@ async function save(event) {
   }
 }
 async function refreshAfter(kind, orderId = null) {
-  // Đọc lại dữ liệu chính thức từ SQL sau mutation; không coi state DOM là nguồn dữ liệu.
+  // Đọc lại dữ liệu chính thức từ SQL sau thao tác ghi; trạng thái DOM không phải nguồn dữ liệu.
   if (page === "inventory") {
     if (kind === "supplier") await loadSuppliers();
     else if (kind === "receipt") await loadReceipts();
@@ -604,7 +604,7 @@ async function loadStock() {
   table($("#low-list"), columns, low);
 }
 async function loadOrders() {
-  // Token request loại kết quả cũ nếu người dùng đổi bộ lọc trong lúc API đang trả.
+  // Mã lượt tải loại kết quả cũ nếu người dùng đổi bộ lọc trong lúc API đang trả.
   const token = ++state.request;
   const rows = await api.call("sales.list_orders", {
     branch_id: $("#order-branch").value || null,
@@ -627,7 +627,7 @@ async function loadOrders() {
   );
 }
 async function showOrder(id, allowBusy = false) {
-  // Đóng editor của đơn trước khi đổi selection, kể cả response chi tiết về muộn.
+  // Đóng biểu mẫu sửa của đơn trước khi đổi lựa chọn, kể cả khi chi tiết về muộn.
   if (state.busy && !allowBusy && state.order?.order_id !== id) return;
   if (state.order?.order_id !== id) closeEditor();
   const token = ++state.request;

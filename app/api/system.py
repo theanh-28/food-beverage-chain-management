@@ -77,7 +77,7 @@ def ready() -> dict[str, str | int]:
         if missing:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
         # So file migration với schema_migrations để phát hiện DB cài thiếu
-        # hoặc source migration bị sửa sau khi áp dụng.
+        # hoặc mã migration bị sửa sau khi áp dụng.
         for path in (MIGRATION_004, MIGRATION_005):
             migration = executor.execute_technical(
                 "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)

@@ -1,4 +1,4 @@
-"""Thực thi SQL đã đăng ký, không nhận SQL tự do từ HTTP request."""
+"""Thực thi SQL đã đăng ký, không nhận SQL tự do từ yêu cầu HTTP."""
 
 from pathlib import Path
 from decimal import Decimal
@@ -13,7 +13,7 @@ from app.db.registry import Operation
 ROOT = Path(__file__).resolve().parents[2]
 
 # JSON/JSONB có thể trả số thập phân nguyên dưới dạng int. Các trường sau vẫn
-# phải được biểu diễn bằng chuỗi để frontend không mất độ chính xác của Decimal.
+# phải được biểu diễn bằng chuỗi để giao diện không mất độ chính xác của Decimal.
 NESTED_DECIMAL_FIELDS = {
     "sales.order_detail": {"lines": {"unit_price"}},
     "inventory.receipt_detail": {"lines": {"quantity", "unit_price"}},
@@ -22,7 +22,7 @@ NESTED_DECIMAL_FIELDS = {
 
 
 def _decimal_text(value: Decimal | int) -> str:
-    """Giữ biểu diễn thập phân khi đưa giá trị SQL vào JSON response."""
+    """Giữ biểu diễn thập phân khi đưa giá trị SQL vào phản hồi JSON."""
 
     return str(value)
 
@@ -62,18 +62,18 @@ class SqlExecutor:
     """Chỉ chạy file SQL đã đăng ký; technical SQL chỉ dành cho route hệ thống."""
 
     def execute_operation(self, operation: Operation, params: dict[str, Any] | None = None) -> list[dict[str, Any]]:
-        """Bind tham số và commit một operation; lỗi bất kỳ rollback transaction."""
+        """Gắn tham số và xác nhận một operation; lỗi sẽ hoàn tác giao dịch."""
         sql_path = self._resolve(operation.path)
         statement = sql_path.read_text(encoding="utf-8").strip()
         # Registry quyết định trạng thái; chỉ từ chối file không có câu lệnh nào ngoài comment.
-        # Đây là kiểm tra file rỗng, không phải SQL parser hay nơi nhận SQL từ request.
+        # Đây là kiểm tra file rỗng, không phải bộ phân tích SQL hay nơi nhận SQL từ yêu cầu.
         executable = re.sub(r"/\*.*?\*/|--[^\r\n]*", "", statement, flags=re.DOTALL).strip()
         if not executable:
             raise SqlConfigurationError(f"Operation {operation.id} chưa có SQL thực thi hợp lệ")
         with database_connection() as connection:
             try:
                 with connection.cursor(row_factory=dict_row) as cursor:
-                    # Psycopg bind placeholder; request không được nối trực tiếp vào SQL.
+                    # Psycopg gắn tham số vào chỗ giữ chỗ; dữ liệu yêu cầu không được nối trực tiếp vào SQL.
                     cursor.execute(statement, params or {})
                     rows = cursor.fetchall() if cursor.description else []
                 connection.commit()

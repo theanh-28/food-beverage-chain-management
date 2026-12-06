@@ -1,7 +1,9 @@
--- R6/R15: đọc danh sách đơn theo chi nhánh, ngày Việt Nam và trạng thái; không ghi dữ liệu.
--- Input: branch_id?, date_from?, date_to?, status?. Output: header/trạng thái đơn.
--- Bộ lọc cuối ngày dùng cận trên nửa mở để bao gồm mọi thời điểm trong ngày.
--- Filter optional được ép kiểu ngay lần tham chiếu đầu để Psycopg bind NULL không mơ hồ.
+-- Chức năng sales.list_orders: đọc danh sách đơn và trạng thái (R6/R10).
+-- Đầu vào branch_id, date_from, date_to, status đều là bộ lọc tùy chọn;
+-- NULL bỏ giới hạn tương ứng. Kết quả gồm mã, thời điểm tạo, số phục vụ,
+-- chi nhánh, nhân viên, kênh và hai trạng thái; không ghi dữ liệu.
+-- Ngày tạo theo giờ Việt Nam; cận trên của date_to là đầu ngày sau (nửa mở).
+-- Ép kiểu ở lần tham chiếu đầu giúp Psycopg bind NULL không mơ hồ.
 SELECT
     dh.ma_don AS order_id,
     dh.thoi_diem_tao AS created_at,

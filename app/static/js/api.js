@@ -1,5 +1,5 @@
 // Cổng API chung của các trang nghiệp vụ. /ready phải xác nhận PostgreSQL và
-// object SQL trước khi frontend cho phép mutation.
+// object SQL trước khi giao diện cho phép thao tác ghi.
 window.businessApi = (() => {
   let ready = false;
   const notice = document.querySelector("#notice");
@@ -27,7 +27,7 @@ window.businessApi = (() => {
     return ready;
   }
   async function call(id, params = {}) {
-    // Chỉ gửi operation ID và payload theo Registry; SQL là nguồn dữ liệu chính thức.
+    // Chỉ gửi mã operation và dữ liệu theo Registry; SQL là nguồn dữ liệu chính thức.
     if (!ready)
       throw new Error("Database chưa sẵn sàng; không thể gửi thao tác.");
     const response = await fetch(`/api/operations/${encodeURIComponent(id)}`, {

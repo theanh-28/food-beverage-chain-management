@@ -1,6 +1,9 @@
--- hr.management_tree (R3, B03): trả cây từ nhân viên được chọn, hoặc từ mọi gốc khi mã là NULL.
--- Input: employee_id?. Output: employee_id, manager_id, depth, path; chỉ đọc.
--- Recursive CTE bắt đầu từ nút gốc rồi đi theo FK tự tham chiếu ma_nv_cap_tren.
+-- Chức năng hr.management_tree: đọc cây cấp trên/nhân viên (yêu cầu R3).
+-- Quy tắc B03: quan hệ quản lý không có chu trình; function lưu nhân viên
+-- kiểm điều đó khi ghi, truy vấn này chỉ đi theo quan hệ đã có.
+-- Đầu vào employee_id chọn gốc; NULL bắt đầu từ mọi gốc và trả cả hậu duệ.
+-- Kết quả gồm employee_id, manager_id, depth và path theo thứ tự cây.
+-- Recursive CTE đi từ gốc đến con qua ma_nv_cap_tren, không ghi dữ liệu.
 WITH RECURSIVE tree(employee_id, manager_id, depth, path) AS (
     -- Mỗi gốc có depth=0 và path bắt đầu bằng mã của chính nó.
     SELECT employee_id, manager_id, 0, ARRAY[employee_id::text]
