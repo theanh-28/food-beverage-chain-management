@@ -24,6 +24,8 @@ jobs:
       - run: uv run --locked python scripts/mvp_acceptance.py
   browser:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.56.0-noble
     services:
       postgres:
         image: postgres:17
@@ -32,7 +34,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U fnb -d fnb_browser" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://fnb:fnb_dev_password@localhost:5432/fnb_browser
+      DATABASE_URL: postgresql://fnb:fnb_dev_password@postgres:5432/fnb_browser
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -40,5 +42,4 @@ jobs:
       - run: uv sync --locked --extra dev
       - run: uv run --locked python scripts/migrate.py
       - run: uv run --locked python scripts/seed_demo.py
-      - run: uv run --with playwright==1.56.0 playwright install --with-deps chromium
       - run: uv run --with playwright==1.56.0 python scripts/browser_smoke.py
