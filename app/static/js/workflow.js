@@ -14,7 +14,7 @@ const state = {
   busy: false,
   request: 0,
 };
-// DOM helper và bảng dùng textContent để dữ liệu từ SQL chỉ hiển thị như text.
+// Các hàm tạo phần tử DOM và bảng dùng textContent để dữ liệu từ SQL chỉ hiển thị dạng văn bản thuần.
 function node(tag, text = "", className = "") {
   const item = document.createElement(tag);
   item.textContent = text == null ? "" : String(text);
@@ -151,7 +151,7 @@ function draftCustomer(input) {
   return { name, phone, delivery_address };
 }
 function toggleDraftCustomer() {
-  // Tắt required và disabled cho kênh khác để trường ẩn không cản submit.
+  // Tắt bắt buộc nhập và vô hiệu hóa cho kênh khác để trường ẩn không cản việc gửi biểu mẫu.
   const delivery =
     $("#draft-form").elements.sales_channel.value === "GIAO_HANG";
   $("#draft-customer").classList.toggle("d-none", !delivery);
@@ -162,8 +162,8 @@ function toggleDraftCustomer() {
 }
 function open(kind, record = null) {
   if (!api.isReady() || state.busy) return;
-  // Editor giữ định danh đơn và dòng tại lúc mở. Selection sau đó không được
-  // đổi đích của yêu cầu thanh toán/sửa đơn/sửa dòng.
+  // Lưu mã đơn và số dòng tại thời điểm mở biểu mẫu.
+  // Việc chọn đơn khác sau đó không được thay đổi đích của thao tác thanh toán, sửa đơn hoặc sửa dòng.
   state.editor = {
     kind,
     record,
@@ -335,8 +335,8 @@ function addLine(kind) {
   wrap.prepend(row);
 }
 async function save(event) {
-  // Payload được dựng theo contract của từng operation, thay vì gửi toàn bộ
-  // FormData. Mutation lỗi giữ editor để người dùng sửa; refresh lỗi được báo riêng.
+  // Dữ liệu gửi đi được dựng theo hợp đồng tham số của từng operation, thay vì gửi toàn bộ FormData.
+  // Nếu lưu thất bại, giữ biểu mẫu để người dùng chỉnh sửa; nếu đã lưu nhưng tải lại thất bại, thông báo lỗi riêng.
   event.preventDefault();
   if (state.busy || !api.isReady()) return;
   const editor = state.editor;
@@ -684,7 +684,7 @@ async function mutate(id, params) {
   }
 }
 function renderOrderActions(order) {
-  // SQL kiểm state machine cuối cùng; UI chỉ ẩn nút không phù hợp để demo rõ hơn.
+  // SQL kiểm tra quy tắc chuyển trạng thái ở lớp cuối cùng; giao diện chỉ ẩn nút không phù hợp để minh họa rõ hơn.
   const area = $("#order-actions");
   area.replaceChildren();
   const action = (label, handler) => {

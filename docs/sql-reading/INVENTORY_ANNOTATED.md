@@ -92,7 +92,7 @@ FROM fn_inventory_lines(items, false);
 
 Trigger function đọc `san_pham` bằng `FOR KEY SHARE`, kiểm sản phẩm sắp bán
 có ít nhất một dòng `cong_thuc`, từ chối nếu không có. Khóa này phối hợp với
-`FOR UPDATE` của việc sửa công thức, bảo vệ invariant trong cạnh tranh.
+`FOR UPDATE` của việc sửa công thức, bảo vệ điều kiện toàn vẹn khi thực thi đồng thời.
 
 Phần thân của
 [`fn_inventory_require_recipe`](../../database/modules/inventory/inventory_objects.sql)
@@ -111,7 +111,7 @@ RETURN NEW;
 
 `BEFORE INSERT OR UPDATE OF ma_sp ON dong_don FOR EACH ROW`: gọi function
 trên cho từng dòng bán. Trigger kiểm công thức ở thời điểm SQL ghi dòng, kể
-cả khi caller không đi qua API thông thường.
+cả khi lời gọi không đi qua API thông thường.
 
 ## `vw_inventory_receipt`
 
@@ -125,7 +125,7 @@ nguyên liệu. Số lượng/đơn giá là dữ liệu đã chốt tại thờ
 
 ## `seq_inventory_receipt`
 
-Sequence cấp mã phiếu `PN...`; `nextval` không rollback cùng transaction.
+Sequence cấp mã phiếu `PN...`; `nextval` không hoàn tác cùng giao dịch.
 Thông tin chung và các dòng được hoàn tác nguyên tử, nhưng số sequence có thể có khoảng trống.
 Không dùng khoảng trống làm bằng chứng mất phiếu.
 
@@ -133,10 +133,10 @@ Không dùng khoảng trống làm bằng chứng mất phiếu.
 
 Đầu vào JSON thông tin chung và mảng dòng; kết quả gồm mã, thời điểm, số dòng và JSON dòng;
 ghi `phieu_nhap`, `chi_tiet_nhap` (R13/R14, B02/B05/B12). `SET timezone =
-'Asia/Ho_Chi_Minh'` diễn giải input không offset theo giờ nghiệp vụ; frontend
-gửi ISO có `+07:00`. Gọi HR kiểm quyền `NHAP_HANG` tại đúng thời điểm nhập.
+'Asia/Ho_Chi_Minh'` diễn giải đầu vào không có múi giờ theo giờ nghiệp vụ; frontend
+gửi chuỗi ISO có `+07:00`. Gọi HR kiểm quyền `NHAP_HANG` tại đúng thời điểm nhập.
 Khóa nhà cung cấp `FOR SHARE`, rồi các nguyên liệu **theo thứ tự mã** để giữ
-trạng thái danh mục ổn định và giảm deadlock. Từ chối NCC ngừng hợp tác,
+trạng thái danh mục ổn định và giảm nguy cơ khóa chết (deadlock). Từ chối NCC ngừng hợp tác,
 nguyên liệu ngừng dùng, nhân viên sai quyền/ca, thời điểm sai hoặc dòng lỗi.
 
 Toàn bộ thao tác nằm trong một lần gọi function của một giao dịch. Đoạn

@@ -1,6 +1,4 @@
--- Chức năng inventory.save_product: tạo hoặc sửa danh mục sản phẩm (R5).
--- Quy tắc B05: giá không âm và đúng miền numeric. Quy tắc B13: sản phẩm đã
--- có dòng bán không được đổi tên, kích cỡ hoặc loại làm sai lịch sử.
--- Đầu vào product JSONB; trường vắng giữ giá trị cũ. Kết quả là sản phẩm
--- đã lưu qua vw_inventory_product; function khóa mã và hàng trước khi ghi.
+-- Tạo hoặc cập nhật danh mục sản phẩm (R5).
+-- Không cho phép thay đổi tên, kích cỡ hoặc loại của sản phẩm đã có dòng bán (B13).
+-- Giá danh mục có thể thay đổi nhưng giá đã chốt của giao dịch vẫn được giữ (B07).
 SELECT * FROM fn_inventory_save_product(%(product)s::jsonb);

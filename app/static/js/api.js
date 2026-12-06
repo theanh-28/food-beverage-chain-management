@@ -46,7 +46,7 @@ window.businessApi = (() => {
     return data.rows;
   }
   function decimal(value, digits, max) {
-    // Kiểm round-trip trước khi dùng JSON number để không âm thầm mất Decimal.
+    // Kiểm tra chuyển đổi qua lại chuỗi và số trước khi dùng JSON number để không mất độ chính xác của Decimal.
     const raw = String(value).trim();
     if (!/^(0|[1-9]\d*)(\.\d+)?$/.test(raw))
       throw new Error("Giá trị thập phân không hợp lệ.");

@@ -1,8 +1,6 @@
--- Chức năng sales.change_status: chế biến, hoàn tất hoặc hủy đơn (R10).
--- Quy tắc B02: nhân viên cần SELL/ca đúng chi nhánh. B10/B11: đơn đã trả
--- mới vào chế biến/hoàn tất; chỉ đơn NHAP hoặc DA_XAC_NHAN chưa trả được hủy.
--- Đầu vào order_id, status đích, employee_id; kết quả gồm trạng thái đơn
--- và thanh toán. Function khóa đơn, kiểm quyền rồi xét quy tắc chuyển trạng thái.
+-- Chuyển đơn sang chế biến, hoàn tất hoặc hủy theo quy tắc nghiệp vụ (R10).
+-- Nhân viên thao tác phải có quyền bán hàng và ca làm việc hợp lệ (B02).
+-- Chỉ chế biến và hoàn tất đơn đã thanh toán; không hủy đơn đã thanh toán khi chưa có chức năng hoàn tiền (B10, B11).
 SELECT * FROM fn_sales_change_status(
     %(order_id)s::text, %(status)s::text, %(employee_id)s::text
 );

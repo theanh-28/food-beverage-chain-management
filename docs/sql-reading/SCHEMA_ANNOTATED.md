@@ -12,9 +12,9 @@ những thay đổi bắt buộc để hiểu schema sau khi chạy đủ 001–
 
 `chi_nhanh` chứa địa điểm kinh doanh và đúng một người phụ trách. `nhan_vien`
 chứa hồ sơ, chi nhánh làm việc và cấp trên tùy chọn. Hai bảng tham chiếu vòng:
-chi nhánh cần người phụ trách, còn nhân viên cần chi nhánh. Vì thế FK hai chiều
-đều `DEFERRABLE INITIALLY DEFERRED`: PostgreSQL kiểm tra tại cuối transaction,
-cho phép tạo cặp hợp lệ trong cùng transaction; rollback cả cặp nếu một phía sai.
+chi nhánh cần người phụ trách, còn nhân viên cần chi nhánh. Vì thế khóa ngoại hai chiều
+đều khai báo `DEFERRABLE INITIALLY DEFERRED`: PostgreSQL hoãn kiểm tra đến cuối giao dịch,
+cho phép tạo cặp hợp lệ trong cùng giao dịch và hoàn tác cả cặp nếu một phía sai.
 `UNIQUE (ma_nv_phu_trach)` không cho một nhân viên phụ trách đồng thời hai chi nhánh.
 
 ```sql
@@ -69,7 +69,7 @@ ALTER TABLE chi_nhanh ADD CONSTRAINT fk_cn_phu_trach
 
 `ck_khong_tu_quan_ly` chỉ chặn một người trỏ trực tiếp đến chính mình. Chu trình
 nhiều người được kiểm tra thêm trong function HR. Email **không còn UNIQUE trong
-schema cuối**: migration 003 bỏ constraint `nhan_vien_email_nv_key` vì email không
+schema cuối**: migration 003 bỏ ràng buộc `nhan_vien_email_nv_key` vì email không
 phải khóa ứng viên theo đặc tả.
 
 ## 2. Danh mục nhà cung cấp, nguyên liệu và sản phẩm
@@ -123,16 +123,21 @@ công thức và bảo toàn công thức khi sản phẩm đã xuất hiện tr
 
 ## 3. Phiếu nhập, đơn hàng và phân công
 
-`phieu_nhap` là phần thông tin chung của một lần nhận hàng, dùng `timestamptz` để lưu thời điểm
-thực. `don_hang` tách trạng thái xử lý khỏi trạng thái thanh toán, giữ thông tin
-khách tùy kênh và giá trị giảm giá. `phan_cong` dùng khóa ghép `(ma_nv, so_pc)`:
+Kiểu `timestamptz` của PostgreSQL biểu diễn một thời điểm tuyệt đối. PostgreSQL
+không lưu tên múi giờ hoặc độ lệch múi giờ ban đầu của dữ liệu nhập. Khi hiển
+thị, giá trị được chuyển đổi theo cấu hình `TimeZone` của phiên làm việc. Trong
+hệ thống này, ngày nghiệp vụ được xác định bằng múi giờ `Asia/Ho_Chi_Minh`.
+
+`phieu_nhap` là phần thông tin chung của một lần nhận hàng, dùng `timestamptz` để lưu
+thời điểm nhập. `don_hang` tách trạng thái xử lý khỏi trạng thái thanh toán, giữ thông tin
+khách hàng tùy kênh và giá trị giảm giá. `phan_cong` dùng khóa ghép `(ma_nv, so_pc)`:
 số phân công chỉ duy nhất trong phạm vi một nhân viên.
 
 ```sql
 CREATE TABLE phieu_nhap (
   -- Thông tin chung của phiếu; dòng nguyên liệu ở chi_tiet_nhap.
   so_phieu varchar(20) PRIMARY KEY,
-  -- timestamptz lưu thời điểm thực; quyền nhập được function kiểm theo thời điểm này.
+  -- Thời điểm nhập hàng; quyền nhập được kiểm tra theo thời điểm này.
   thoi_diem_nhap timestamptz NOT NULL,
   ghi_chu_nhap text,
   ma_ncc varchar(20) NOT NULL REFERENCES nha_cung_cap(ma_ncc),
@@ -144,7 +149,7 @@ CREATE TABLE phieu_nhap (
 CREATE TABLE don_hang (
   -- Mã đơn là PK; số phục vụ có phạm vi chi nhánh/ngày nghiệp vụ ở index riêng.
   ma_don varchar(20) PRIMARY KEY,
-  -- Thời điểm tạo có múi giờ; CHECK chỉ yêu cầu số phục vụ dương.
+  -- Thời điểm tạo đơn; CHECK chỉ yêu cầu số phục vụ dương.
   thoi_diem_tao timestamptz NOT NULL,
   so_phuc_vu integer NOT NULL CHECK (so_phuc_vu > 0),
   kenh_ban varchar(20) NOT NULL,
@@ -164,7 +169,7 @@ CREATE TABLE don_hang (
   ma_tham_chieu varchar(100),
   ma_cn varchar(20) NOT NULL REFERENCES chi_nhanh(ma_cn),
   ma_nv_lap varchar(20) NOT NULL REFERENCES nhan_vien(ma_nv),
-  -- Các CHECK bảo vệ miền giá trị; state machine và thanh toán một lần ở Sales.
+  -- Các CHECK bảo vệ miền giá trị; quy tắc chuyển trạng thái và thanh toán một lần ở Sales.
   CONSTRAINT ck_kenh_ban CHECK (kenh_ban IN ('TAI_CHO','MANG_DI','GIAO_HANG')),
   CONSTRAINT ck_tt_don
     CHECK (trang_thai_don IN ('NHAP','DA_XAC_NHAN','DANG_CHE_BIEN','HOAN_TAT','HUY')),
@@ -266,26 +271,27 @@ CREATE TABLE ton (
 
 Lượng tồn được tính từ chi tiết nhập trừ tiêu hao của đơn hoàn tất theo công
 thức, bao gồm topping; lưu thêm số lượng tồn trong `ton` sẽ tạo hai nguồn số liệu
-cần đồng bộ. Khi chưa có hàng `ton`, contract dùng ngưỡng mặc định 0.
+cần đồng bộ. Khi chưa có hàng `ton`, hệ thống dùng ngưỡng mặc định 0.
 
 ## 5. Thay đổi sau migration 001 và schema cuối
 
 - Migration 002 chỉ ghi `COMMENT ON TABLE chi_nhanh` để liên kết tên logic;
-  các constraint nền nằm trong DDL của migration 001.
+  các ràng buộc nền nằm trong DDL của migration 001.
 - Migration 003 bỏ `UNIQUE (email_nv)` và tạo lại index số phục vụ theo
   `Asia/Ho_Chi_Minh`. Do đó **không dùng** email UNIQUE hoặc múi giờ Bangkok
   trong mô tả schema cuối.
-- Migration 004 cài view/function/sequence/trigger của ba module. Runner sở hữu
-  transaction; migration khóa `dong_don, cong_thuc` trước preflight để ngăn dữ
-  liệu bán/công thức thay đổi giữa kiểm tra và cài object. Nếu collision tên hoặc
-  dữ liệu lịch sử không hợp lệ, exception làm rollback toàn migration.
-- Migration 005 khóa tám bảng trong `ACCESS EXCLUSIVE`, preflight đếm mã rỗng
-  hoặc chỉ có whitespace, rồi thêm tám CHECK. Khóa kéo dài đến hết transaction
-  để dữ liệu không đổi giữa kiểm tra và `ADD CONSTRAINT`. Nếu có mã lỗi,
-  exception rollback, không tự sửa dữ liệu. CHECK áp dụng cho `chi_nhanh.ma_cn`,
+- Migration 004 cài view/function/sequence/trigger của ba module. Trình chạy
+  migration quản lý giao dịch; migration khóa `dong_don, cong_thuc` trước khi
+  kiểm tra điều kiện để ngăn dữ liệu bán/công thức thay đổi giữa bước kiểm tra
+  và cài object. Nếu trùng tên hoặc dữ liệu lịch sử không hợp lệ, ngoại lệ sẽ
+  hoàn tác toàn bộ migration.
+- Migration 005 khóa tám bảng ở chế độ `ACCESS EXCLUSIVE`, kiểm tra trước số mã
+  rỗng hoặc chỉ có khoảng trắng, rồi thêm tám ràng buộc CHECK. Khóa kéo dài đến
+  hết giao dịch để dữ liệu không đổi giữa bước kiểm tra và `ADD CONSTRAINT`. Nếu
+  có mã lỗi, giao dịch bị hoàn tác, không tự sửa dữ liệu. CHECK áp dụng cho `chi_nhanh.ma_cn`,
   `nhan_vien.ma_nv`, `nha_cung_cap.ma_ncc`, `nguyen_lieu.ma_nl`, `san_pham.ma_sp`,
   `phieu_nhap.so_phieu`, `don_hang.ma_don`, `nhan_vien_quyen.quyen_thao_tac`.
-  Biểu thức chấp nhận ít nhất một ký tự không thuộc tập whitespace, gồm cả các
+  Biểu thức chấp nhận ít nhất một ký tự không thuộc tập khoảng trắng, gồm cả các
   ký tự Unicode mà lớp POSIX `[:space:]` trong `C.UTF-8` chưa bao phủ.
 
 Các DDL sau là **phần chênh lệch** để chuyển cách đọc 001 thành schema cuối.

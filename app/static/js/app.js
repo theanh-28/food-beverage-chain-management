@@ -47,7 +47,7 @@ function renderRows(rows) {
 }
 
 function convertField(field) {
-  // Parse theo kiểu Registry đã gắn vào form; giá trị rỗng là NULL tường minh.
+  // Chuyển đổi theo kiểu Registry đã gắn vào biểu mẫu; giá trị rỗng là NULL tường minh.
   const value = field.value.trim();
   if (value === "") return null;
   if (field.dataset.type === "integer") {
@@ -77,7 +77,7 @@ function convertField(field) {
 }
 
 function formParams(form) {
-  // Bỏ trường disabled để không gửi tham số ngoài form đang hoạt động.
+  // Bỏ qua các trường đang bị vô hiệu hóa để không gửi tham số ngoài biểu mẫu đang hoạt động.
   return Object.fromEntries(
     [...form.elements]
       .filter((field) => field.name && !field.disabled)

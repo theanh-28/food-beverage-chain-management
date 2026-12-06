@@ -110,8 +110,8 @@ function formField(
 const statusOptions = (values) =>
   values.map((code) => [code, labels[code] || code]);
 function openEditor(kind, record = null) {
-  // Mỗi editor được dựng từ bản ghi đã chọn; dữ liệu người dùng chỉ đi qua
-  // operation Registry tương ứng khi submit.
+  // Mỗi biểu mẫu chỉnh sửa được dựng từ bản ghi đã chọn; dữ liệu người dùng chỉ gửi qua
+  // operation Registry tương ứng khi lưu.
   if (!api.isReady() || state.busy) return;
   state.editorSerial++;
   state.editing = { kind, record };
@@ -305,7 +305,7 @@ function values(form) {
 }
 function changed(current, original, keys, nullable = []) {
   // Cập nhật một phần: trường không đổi được bỏ khỏi dữ liệu gửi đi; NULL tường minh có
-  // nghĩa khác với key vắng trong function JSONB của HR/Inventory.
+  // nghĩa khác với trường không được truyền vào trong function JSONB của HR/Inventory.
   const result = {};
   keys.forEach((key) => {
     if (original && String(original[key] ?? "") === String(current[key] ?? ""))

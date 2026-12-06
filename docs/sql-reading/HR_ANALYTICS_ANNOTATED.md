@@ -133,18 +133,19 @@ IF creating OR data ? 'manager' THEN
 END IF;
 ```
 
-Đây là **đoạn trích**, chưa gồm nhánh sửa và câu `INSERT chi_nhanh`; tham khảo
-function gốc để xem toàn bộ điều kiện và thứ tự ghi.
+Đây là **đoạn trích minh họa** việc xác định và kiểm tra người phụ trách khi tạo
+hoặc cập nhật chi nhánh. Phần ghi dữ liệu vào bảng `chi_nhanh` nằm ở các câu lệnh
+tiếp theo trong hàm gốc.
 
 ## `fn_hr_save_assignment`
 
 Đầu vào là JSONB ca; kết quả trả về `vw_hr_assignment`; ghi `phan_cong`
 (yêu cầu R4, quy tắc B04). Khóa
 hàng `nhan_vien FOR UPDATE` trước khi đọc `max(so_pc)+1` để hai yêu cầu của
-cùng người không cấp cùng số. Kiểm ca chồng trên **mọi chi nhánh** bằng hai
-khoảng nửa mở: `old.start < new.end AND new.start < old.end`. Key vắng giữ
-giá trị cũ khi sửa; thiếu `assignment_no` là ca mới. Từ chối nhân viên không
-tồn tại, ca sửa không tồn tại, chồng giờ hoặc dữ liệu ngoài giới hạn.
+cùng người không cấp cùng số. Kiểm tra ca chồng trên **mọi chi nhánh** bằng hai
+khoảng nửa mở: `old.start < new.end AND new.start < old.end`. Trường không được
+truyền vào giữ giá trị cũ khi sửa; thiếu `assignment_no` là ca mới. Từ chối nhân
+viên không tồn tại, ca sửa không tồn tại, chồng giờ hoặc dữ liệu ngoài giới hạn.
 
 Đoạn trích từ
 [`fn_hr_save_assignment`](../../database/modules/hr_analytics/hr_objects.sql),
@@ -162,7 +163,7 @@ THEN RAISE EXCEPTION 'Nhân viên có ca chồng giờ'; END IF;
 ## `fn_hr_save_permissions`
 
 Đầu vào: mã nhân viên và mảng JSON quyền; kết quả là mã và số quyền; ghi
-`nhan_vien_quyen` (R2, B02). Khóa nhân viên, validate từng object rồi xóa
+`nhan_vien_quyen` (R2, B02). Khóa nhân viên, kiểm tra từng đối tượng JSON rồi xóa
 tập cũ và chèn `DISTINCT` tập mới trong cùng giao dịch. Mảng rỗng thu hồi
 toàn bộ quyền. Từ chối mã quyền trống, có khoảng trắng ở hai đầu hoặc quá
 40 ký tự. Đây là **thay toàn bộ tập**, không phải bổ sung từng quyền.
@@ -176,7 +177,7 @@ Việt Nam, không phải ngày tạo. Là nguồn lọc chung cho hai báo cáo
 
 Đầu vào: chi nhánh/ngày đầu/ngày cuối tùy chọn; kết quả gồm mã, tên, tổng lượng,
 tiền hàng trước giảm giá và `dense_rank`; đọc view đơn đã trả, `dong_don`,
-`san_pham` (R15). Điều kiện `p_* IS NULL OR ...` bỏ filter tương ứng. Tiền
+`san_pham` (R15). Điều kiện `p_* IS NULL OR ...` bỏ bộ lọc tương ứng. Tiền
 hàng dùng `don_gia_chot` từng dòng, không lấy giá danh mục hiện tại. Xếp hạng
 theo số lượng; các sản phẩm đồng hạng có cùng `dense_rank`.
 
@@ -204,9 +205,11 @@ WHERE (p_branch IS NULL OR o.branch_id = p_branch)
 Không nằm trong file object vì đây là truy vấn thực thi. Xem
 [`management_tree.sql`](../../database/modules/hr_analytics/queries/management_tree.sql).
 Điểm bắt đầu là một nhân viên hoặc tất cả gốc khi đầu vào `NULL`; bước đệ quy
-nối nhân viên con qua `ma_nv_cap_tren`. `path` biểu diễn thứ tự cây, `depth`
-biểu diễn cấp quản lý. Function lưu nhân viên ngăn chu trình, nên traversal
-trên dữ liệu hợp lệ kết thúc.
+nối nhân viên con qua `ma_nv_cap_tren`. Khác với `fn_hr_save_employee` dùng
+`UNION` để phát hiện chu trình khi đi ngược lên cấp trên, truy vấn này dùng
+`UNION ALL` kết hợp mảng `path` (chỉ duyệt khi mã chưa nằm trong `path`) và
+`depth` để duyệt toàn bộ cây quản lý theo thứ tự từ trên xuống. Function lưu
+nhân viên ngăn chu trình, nên việc duyệt cây trên dữ liệu hợp lệ luôn kết thúc.
 
 Đoạn trích từ truy vấn
 [`hr.management_tree`](../../database/modules/hr_analytics/queries/management_tree.sql):

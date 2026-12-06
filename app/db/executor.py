@@ -12,8 +12,8 @@ from app.db.registry import Operation
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# JSON/JSONB có thể trả số thập phân nguyên dưới dạng int. Các trường sau vẫn
-# phải được biểu diễn bằng chuỗi để giao diện không mất độ chính xác của Decimal.
+# JSON/JSONB có thể trả số thập phân nguyên dưới dạng int.
+# Các trường sau vẫn được chuyển thành chuỗi để không mất độ chính xác của Decimal.
 NESTED_DECIMAL_FIELDS = {
     "sales.order_detail": {"lines": {"unit_price"}},
     "inventory.receipt_detail": {"lines": {"quantity", "unit_price"}},
@@ -28,7 +28,7 @@ def _decimal_text(value: Decimal | int) -> str:
 
 
 def _response_value(value: Any, nested_fields: dict[str, set[str]] | None = None) -> Any:
-    """Chuyển Decimal lồng trong hàng và JSONB theo contract từng operation."""
+    """Chuyển giá trị Decimal lồng trong dòng kết quả và JSONB theo hợp đồng dữ liệu."""
 
     if isinstance(value, Decimal):
         return _decimal_text(value)
@@ -73,7 +73,7 @@ class SqlExecutor:
         with database_connection() as connection:
             try:
                 with connection.cursor(row_factory=dict_row) as cursor:
-                    # Psycopg gắn tham số vào chỗ giữ chỗ; dữ liệu yêu cầu không được nối trực tiếp vào SQL.
+                    # Psycopg truyền tham số vào vị trí tham số SQL; không nối trực tiếp dữ liệu vào chuỗi SQL.
                     cursor.execute(statement, params or {})
                     rows = cursor.fetchall() if cursor.description else []
                 connection.commit()
@@ -84,7 +84,7 @@ class SqlExecutor:
                 raise
 
     def execute_technical(self, statement: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        """Chạy truy vấn metadata cố định do backend cung cấp cho readiness/schema."""
+        """Chạy truy vấn siêu dữ liệu cố định do backend cung cấp cho kiểm tra sẵn sàng và schema."""
 
         with database_connection() as connection:
             try:

@@ -55,7 +55,7 @@ BUSINESS_SEQUENCES = {"seq_inventory_receipt", "seq_sales_order_id"}
 
 @router.get("/health")
 def health() -> dict[str, str]:
-    """Liveness của tiến trình; không chứng minh database đã sẵn sàng."""
+    """Kiểm tra tiến trình đang hoạt động; chưa chứng minh cơ sở dữ liệu đã sẵn sàng."""
 
     return {"status": "ok", "mode": settings.app_mode}
 
@@ -64,7 +64,7 @@ def health() -> dict[str, str]:
 def ready() -> dict[str, str | int]:
     """Xác minh 13 bảng, lịch sử checksum và object nghiệp vụ cần cho MVP."""
 
-    # Preview Mode không kết nối PostgreSQL; trạng thái preview không phải ready.
+    # Chế độ xem trước không kết nối PostgreSQL; trả về trạng thái preview thay vì ready.
     if settings.app_mode == "preview":
         return {"status": "preview", "database": "not_used"}
     try:
@@ -84,8 +84,8 @@ def ready() -> dict[str, str | int]:
             )
             if len(migration) != 1 or migration[0]["checksum"] != sha256(path.read_bytes()).hexdigest():
                 raise HTTPException(503, {"code": "BUSINESS_SCHEMA_INCOMPLETE", "message": "Migration nghiệp vụ chưa sẵn sàng."})
-        # Signature function phân biệt overload; view/sequence/trigger và tám
-        # CHECK mã định danh được kiểm độc lập thay vì chỉ đếm số lượng object.
+        # Chữ ký hàm phân biệt các hàm trùng tên khác tham số; view, sequence, trigger và tám
+        # ràng buộc CHECK mã định danh được kiểm tra độc lập thay vì chỉ đếm số lượng.
         functions = executor.execute_technical(
             "SELECT p.proname || '(' || oidvectortypes(p.proargtypes) || ')' AS identity "
             "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=current_schema()"
@@ -135,14 +135,14 @@ def ready() -> dict[str, str | int]:
 
 @router.get("/api/system/status")
 def status() -> dict:
-    """Công bố status IMPLEMENTED/PENDING của Registry, không truy cập DB."""
+    """Trả về trạng thái IMPLEMENTED hoặc PENDING của Registry, không truy vấn cơ sở dữ liệu."""
 
     return {"mode": settings.app_mode, "operations": operation_data()}
 
 
 @router.get("/api/system/schema")
 def schema() -> dict:
-    """Đọc danh sách bảng qua technical operation đã đăng ký."""
+    """Đọc danh sách bảng qua thao tác kỹ thuật đã đăng ký."""
 
     if settings.app_mode == "preview":
         return {"mode": "preview", "tables": []}

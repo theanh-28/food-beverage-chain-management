@@ -8,7 +8,7 @@ SUPPORTED_APP_MODES = {"database", "preview"}
 
 @dataclass(frozen=True)
 class Settings:
-    """Snapshot cấu hình lúc import; Preview Mode không thực thi SQL."""
+    """Lưu bản cấu hình tại thời điểm nạp module; chế độ xem trước không thực thi SQL."""
 
     database_url: str | None = os.getenv("DATABASE_URL")
     app_mode: str = os.getenv("APP_MODE", "database").lower()

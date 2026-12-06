@@ -68,11 +68,11 @@ kiểm thêm trong tạo/cập nhật đơn.
 
 ## `fn_sales_create_draft`
 
-Đầu vào chi nhánh, nhân viên, kênh và customer; kết quả là mã đơn, số phục vụ,
+Đầu vào chi nhánh, nhân viên, kênh và thông tin khách hàng; kết quả là mã đơn, số phục vụ,
 trạng thái, thời điểm tạo; ghi `don_hang` (R6/B02/B09). Từ chối kênh lạ hoặc
 giao hàng thiếu tên, điện thoại, địa chỉ không trắng; kênh còn lại không buộc
-customer. HR xác thực SELL. Advisory lock theo chi nhánh/ngày bảo vệ phép cấp
-`max(so_phuc_vu)+1`; unique index là lớp bảo vệ DDL. Timestamp lấy **sau
+thông tin khách hàng. HR xác thực quyền SELL. Khóa tư vấn (advisory lock) theo chi nhánh/ngày bảo vệ phép cấp
+`max(so_phuc_vu)+1`; unique index là lớp bảo vệ DDL. Thời điểm lấy **sau
 khi có khóa**, vì yêu cầu có thể chờ qua nửa đêm hoặc sang ca khác. Mã đơn
 dùng sequence độc lập, không được suy từ số phục vụ.
 
@@ -193,12 +193,14 @@ WHERE ma_don=p_order_id;
 ## `fn_sales_change_status`
 
 Đầu vào là mã đơn, trạng thái đích, nhân viên; kết quả là trạng thái đơn/thanh toán;
-ghi `don_hang`. Yêu cầu R9 là điều khiển tiến trình đơn hàng; B10/B11
-giới hạn các bước chuyển sau thanh toán. Khóa đơn, kiểm SELL rồi áp dụng
-quy tắc chuyển trạng thái:
+ghi `don_hang`. Hàm thực hiện việc chuyển trạng thái đơn hàng theo yêu cầu R10.
+Một số bước chuyển phụ thuộc vào kết quả thanh toán thuộc yêu cầu R9. Quy tắc B10
+quy định đơn phải được xác nhận và thanh toán trước khi chuyển sang chế biến hoặc
+hoàn tất; quy tắc B11 bảo toàn đơn đã thanh toán bằng cách không cho phép hủy khi
+hệ thống chưa có chức năng hoàn tiền. Khóa đơn, kiểm quyền SELL rồi áp dụng quy
+tắc chuyển trạng thái:
 `DA_XAC_NHAN` đã trả → `DANG_CHE_BIEN` → `HOAN_TAT`; `NHAP` hoặc
-`DA_XAC_NHAN` **chưa trả** → `HUY`. Không hủy đơn đã trả vì contract không
-có refund. Từ chối trạng thái đích khác ba giá trị đó hoặc chuyển sai bước.
+`DA_XAC_NHAN` **chưa trả** → `HUY`. Từ chối trạng thái đích khác ba giá trị đó hoặc chuyển sai bước.
 
 Đoạn trích trong
 [`fn_sales_change_status`](../../database/modules/sales/sales_objects.sql)

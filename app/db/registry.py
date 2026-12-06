@@ -11,7 +11,7 @@ MISSING = object()
 
 @dataclass(frozen=True)
 class ParamSpec:
-    """Contract một tham số: bắt buộc, nhận NULL và default là ba quyết định độc lập."""
+    """Hợp đồng của một tham số: bắt buộc, cho phép NULL và giá trị mặc định là ba thuộc tính độc lập."""
 
     name: str
     type: Literal["string", "integer", "decimal", "boolean", "date", "time", "timestamp", "json", "lines"]
@@ -22,7 +22,7 @@ class ParamSpec:
 
 @dataclass(frozen=True)
 class Operation:
-    """Metadata allowlist liên kết operation công khai với file SQL trong repository."""
+    """Siêu dữ liệu danh sách được phép, liên kết operation công khai với file SQL trong repository."""
 
     id: str
     module: str
@@ -38,7 +38,7 @@ class Operation:
     params: tuple[ParamSpec, ...] = ()
 
 
-# Đặc tả tham số theo module: API không nhận chỗ giữ chỗ ngoài danh sách này.
+# Đặc tả tham số theo module: API không chấp nhận tham số ngoài danh sách này.
 PARAMS: dict[str, tuple[ParamSpec, ...]] = {
     "sales.list_orders": (
         ParamSpec("branch_id", "string", default=None),
@@ -540,7 +540,7 @@ def get_operation(operation_id: str) -> Operation | None:
 
 
 def operation_data() -> list[dict]:
-    """Chỉ trả metadata JSON-safe; sentinel chỉ tồn tại trong validation nội bộ."""
+    """Chỉ trả về siêu dữ liệu an toàn cho JSON; giá trị đánh dấu MISSING chỉ dùng khi kiểm tra nội bộ."""
     result = []
     for operation in OPERATIONS:
         params = []
