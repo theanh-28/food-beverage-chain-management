@@ -249,3 +249,7 @@ Danh sách dưới đây ghi lại rủi ro **trước khi có migration 004**; 
 ## M5B — nghiệm thu SQL trên CI cách ly (2026-12-06)
 
 Xem [báo cáo nghiệm thu](MVP_ACCEPTANCE.md). CI PostgreSQL 17 áp dụng migration 001–005, seed hai lần, chạy 100 pytest, 4 Node test, Ruff và script đối chiếu SQL/EXPLAIN thành công tại [run 47665890400](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47665890400). Browser acceptance vẫn NOT_RUN; không tác động database chính hoặc baseline SQL frozen.
+
+## M5C — chuẩn bị bàn giao MVP (2026-12-06)
+
+Đối chiếu tồn kho theo nguyên liệu/đơn vị và cảnh báo ngưỡng mặc định 0 đã PASS tại [CI run 47667724487](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47667724487). README và HANDOFF hiện hướng dẫn chạy từ branch `integration/sql-modules`, chuẩn bị ca demo đúng ngày và phân biệt checkpoint lịch sử. [Browser smoke CI run 47668238270](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47668238270) PASS trên PostgreSQL riêng; xem [MVP_ACCEPTANCE.md](MVP_ACCEPTANCE.md) để biết phạm vi và giới hạn. Không đổi SQL frozen hoặc database chính.
