@@ -253,3 +253,7 @@ Xem [báo cáo nghiệm thu](MVP_ACCEPTANCE.md). CI PostgreSQL 17 áp dụng mig
 ## M5C — chuẩn bị bàn giao MVP (2026-12-06)
 
 Đối chiếu tồn kho theo nguyên liệu/đơn vị và cảnh báo ngưỡng mặc định 0 đã PASS tại [CI run 47667724487](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47667724487). README và HANDOFF hiện hướng dẫn chạy từ branch `integration/sql-modules`, chuẩn bị ca demo đúng ngày và phân biệt checkpoint lịch sử. [Browser smoke CI run 47668238270](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47668238270) PASS trên PostgreSQL riêng; xem [MVP_ACCEPTANCE.md](MVP_ACCEPTANCE.md) để biết phạm vi và giới hạn. Không đổi SQL frozen hoặc database chính.
+
+## M6 — MVP_ACCEPTED / MAIN_MERGED (2026-12-06)
+
+AI Architect đã review và merge [PR #10](https://github.com/theanh-28/food-beverage-chain-management/pull/10) vào `main` tại `bb45ba599ac717d2dbb6291b182336e5bee8f357`. [CI của main](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47669413562) PASS: migration 001–005, Ruff, pytest 100 pass/1 warning, Node 4/4, SQL acceptance và browser smoke trên PostgreSQL 17 cách ly. Trạng thái hiện hành là **MVP_ACCEPTED** và **MAIN_MERGED**; **DATABASE_MVP_FROZEN** tiếp tục được bảo toàn. Browser smoke chỉ bao phủ luồng demo đã ghi trong [MVP_ACCEPTANCE.md](MVP_ACCEPTANCE.md); database chính chưa được triển khai/nâng cấp. Issue #5 vẫn mở để AI Architect quyết định bước cuối.

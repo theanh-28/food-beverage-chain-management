@@ -4,14 +4,13 @@ Nền tảng MVP cho đồ án Cơ sở dữ liệu. PostgreSQL là nguồn dữ
 
 > Trạng thái baseline CSDL: **DATABASE_MVP_FROZEN** (migration 001–005, 38 operation đã kích hoạt). Browser smoke trên PostgreSQL CI cách ly đã PASS; database chính chưa được nâng cấp.
 
-Trước khi PR tích hợp được merge, MVP nằm trên branch `integration/sql-modules`: sau khi clone, chạy `git switch integration/sql-modules`. Sau khi merge, `main` mới là nguồn chính thức. Không áp dụng migration hay seed vào database chính nếu chưa có kế hoạch triển khai và backup được phê duyệt.
+PR #10 đã được merge; `main` hiện là branch chính thức của MVP. Không áp dụng migration hay seed vào database chính nếu chưa có kế hoạch triển khai và backup được phê duyệt.
 
 ## Chạy toàn bộ hệ thống bằng Docker
 
 ```powershell
 git clone https://github.com/theanh-28/food-beverage-chain-management.git
 cd food-beverage-chain-management
-git switch integration/sql-modules
 Copy-Item .env.example .env
 docker compose up --build
 ```

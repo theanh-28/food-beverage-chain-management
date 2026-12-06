@@ -1,8 +1,8 @@
 # Bàn giao nền tảng MVP
 
-## Trạng thái hiện hành — chuẩn bị PR tích hợp M5C
+## Trạng thái hiện hành — MVP_ACCEPTED / MAIN_MERGED
 
-Baseline review: `dde01e4f9afdeaf3b70389466c8a4c652d24a16b`, branch `integration/sql-modules`. MVP có 13 bảng, migration 001–005 và 38 operation IMPLEMENTED. `DATABASE_MVP_FROZEN` giữ nguyên; database chính chưa được nâng cấp. [MVP_ACCEPTANCE.md](MVP_ACCEPTANCE.md) ghi ma trận R1–R15/B01–B13, đối chiếu seed và EXPLAIN trên PostgreSQL 17 CI. [CI run 47668238270](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47668238270) đạt pytest 100 pass, Ruff, Node 4/4, SQL acceptance và browser smoke trong job riêng. Kết quả CI của HEAD PR cuối cùng vẫn phải được đối chiếu trước khi merge. Các mục M3_BACKEND_READY bên dưới là checkpoint lịch sử, không phải trạng thái hiện hành.
+AI Architect đã review và merge [PR #10](https://github.com/theanh-28/food-beverage-chain-management/pull/10) vào `main` tại `bb45ba599ac717d2dbb6291b182336e5bee8f357`. MVP được nghiệm thu trong phạm vi SQL và browser smoke đã ghi, với 13 bảng, migration 001–005 và 38 operation IMPLEMENTED. `DATABASE_MVP_FROZEN` giữ nguyên; **database chính chưa được nâng cấp**. [MVP_ACCEPTANCE.md](MVP_ACCEPTANCE.md) ghi ma trận R1–R15/B01–B13, đối chiếu seed và EXPLAIN. [CI trên main](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47669413562) PASS pytest 100 test, Ruff, Node 4/4, SQL acceptance và browser smoke trên PostgreSQL 17 cách ly. Browser smoke không thay thế kiểm thử thủ công mọi nhánh giao diện. Các mục M3_BACKEND_READY bên dưới là checkpoint lịch sử, không phải trạng thái hiện hành.
 
 ### Kịch bản demo 5–10 phút
 
@@ -22,7 +22,7 @@ Trạng thái bàn giao khi đó: **M3_BACKEND_READY**. Không phải `PROJECT_C
 
 Git blob dùng LF có SHA-256 `adfa9d39263619c259e5ac3aca9cd0f651eb841a5eca86a2bff5137c6f99aae2`, trùng checksum PostgreSQL. `core.autocrlf=true` từng làm working tree thành CRLF (`c894…`). `.gitattributes` cố định LF cho migration; khôi phục raw Git blob cho 003 làm byte, image Docker và PostgreSQL khớp lại. Volume cũ được giữ nguyên; migration chạy lại thành công.
 
-> Trạng thái hiện tại: **M3_BACKEND_READY**. Precision decimal, readiness nghiệp vụ và contract `sales.update_line` đã hoàn tất; 38 operation đã kích hoạt. M4 và nâng cấp database chính chưa thực hiện.
+> Trạng thái tại checkpoint M3: **M3_BACKEND_READY**. Precision decimal, readiness nghiệp vụ và contract `sales.update_line` đã hoàn tất; 38 operation đã kích hoạt. M4 và nâng cấp database chính chưa thực hiện tại thời điểm đó.
 
 Rehearsal M3B trên PostgreSQL 17/Docker cách ly: acceptance `10 passed`, migration safety `14 passed`, full suite `82 passed`, Ruff và diff check PASS; warning Starlette/AnyIO đã biết vẫn còn 1.
 
