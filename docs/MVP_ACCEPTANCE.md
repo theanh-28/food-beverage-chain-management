@@ -5,7 +5,7 @@
 - Baseline đã review: `0dfeaeefffd6167a8b457c0d349e78e289eed3a9` trên `integration/sql-modules`.
 - Framework local: Personal Engineering Framework 2.0.0, revision `a9e8b1b3293fdf8b50f9ad68dd4cbc44a0a7aadf`.
 - CI: Ubuntu, Python 3.12 từ `uv.lock`, PostgreSQL 17 service. Script nghiệm thu tạo schema riêng có tên ngẫu nhiên và xóa sau khi chạy; không dùng database chính/demo.
-- Bằng chứng số liệu và EXPLAIN: [CI của revision `3692ce4`](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47665890400), kết luận success.
+- Bằng chứng số liệu và EXPLAIN: [CI revision `3692ce4`](https://github.com/theanh-28/food-beverage-chain-management/actions/runs/47665890400), kết luận success.
 
 ## Ma trận R1–R15 và B01–B13
 
@@ -65,11 +65,11 @@ Suite PostgreSQL hiện hành đã chạy `test_branch_creation_commits_as_one_a
 
 | Nhóm | Tham số / số dòng | Execution time | Plan chính | Index |
 | --- | --- | ---: | --- | --- |
-| Đơn theo chi nhánh/ngày | `CN_DEMO_1`, 30 ngày; 20 dòng | 0,038 ms | Seq Scan + Sort | Không dùng |
-| Chi tiết đơn/dòng | `DEMO0001`; 1 dòng | 0,029 ms | Nested Loop, hai Seq Scan | Không dùng |
-| Tồn kho | `CN_DEMO_1`; 15 dòng | 0,240 ms | Hash Right Join, HashAggregate | Không dùng |
-| Doanh thu ngày/chi nhánh | 30 nhóm | 0,107 ms | Hash Join + HashAggregate | Không dùng |
-| Cây quản lý Recursive CTE | tất cả gốc; 15 dòng | 0,092 ms | Recursive Union + Hash Join | Không dùng |
+| Đơn theo chi nhánh/ngày | `CN_DEMO_1`, 30 ngày; 20 dòng | 0,034 ms | Seq Scan + Sort | Không dùng |
+| Chi tiết đơn/dòng | `DEMO0001`; 1 dòng | 0,027 ms | Nested Loop, hai Seq Scan | Không dùng |
+| Tồn kho | `CN_DEMO_1`; 15 dòng | 0,239 ms | Hash Right Join, HashAggregate | Không dùng |
+| Doanh thu ngày/chi nhánh | 30 nhóm | 0,118 ms | Hash Join + HashAggregate | Không dùng |
+| Cây quản lý Recursive CTE | tất cả gốc; 15 dòng | 0,080 ms | Recursive Union + Hash Join | Không dùng |
 
 Sequential Scan trên bộ dữ liệu nhỏ là lựa chọn của planner, không phải finding hiệu năng. Không thêm index.
 
