@@ -266,12 +266,16 @@ def test_006_upgrade_and_replay_keep_data_and_checksums(database_url, tmp_path):
             migrate.MIGRATIONS = old_dir
             old_url = os.environ.get("DATABASE_URL")
             os.environ["DATABASE_URL"] = url
+            dir_006 = tmp_path / "m006"
+            dir_006.mkdir()
+            for source in sorted(MIGRATIONS.glob("00[1-6]_*.sql")):
+                shutil.copyfile(source, dir_006 / source.name)
             try:
                 migrate.main()
                 with psycopg.connect(url) as conn:
                     conn.execute("INSERT INTO nguyen_lieu VALUES ('KEEP','Keep','g',NULL,'DANG_DUNG')")
                     assert conn.execute("SELECT nextval('seq_sales_order_id')").fetchone() == (1,)
-                migrate.MIGRATIONS = MIGRATIONS
+                migrate.MIGRATIONS = dir_006
                 migrate.main()
                 with psycopg.connect(url) as conn:
                     before = conn.execute(
