@@ -18,6 +18,14 @@ from app.db.registry import MISSING, get_operation
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["Tích hợp SQL"])
+DATE_RANGE_OPERATIONS = {
+    "analytics.dashboard",
+    "analytics.revenue",
+    "analytics.top_products",
+    "analytics.inventory_flow",
+    "sales.list_orders",
+    "inventory.list_receipts",
+}
 
 
 class OperationRequest(BaseModel):
@@ -80,6 +88,18 @@ def run_registered_operation(operation_id: str, params: dict[str, Any]) -> dict[
                 adapted[spec.name] = Jsonb(value)
         except (InvalidOperation, ValueError) as exc:
             raise HTTPException(422, {"code": "INVALID_PARAMETERS", "message": f"Giá trị {spec.name} không hợp lệ.", "fields": [spec.name]}) from exc
+    if operation_id in DATE_RANGE_OPERATIONS:
+        date_from = adapted.get("date_from")
+        date_to = adapted.get("date_to")
+        if date_from is not None and date_to is not None and date_from > date_to:
+            raise HTTPException(
+                422,
+                {
+                    "code": "INVALID_PARAMETERS",
+                    "message": "Ngày bắt đầu không được sau ngày kết thúc",
+                    "fields": ["date_from", "date_to"],
+                },
+            )
     try:
         return {"operation": operation_id, "rows": SqlExecutor().execute_operation(operation, adapted)}
     except SqlConfigurationError as exc:

@@ -43,3 +43,25 @@ ORDER BY d.ma_nl;
 ```
 
 Tích `numeric(14,3) × numeric(14,2)` có thể có 5 chữ số thập phân; truy vấn giữ nguyên kết quả chính xác. Không lưu hai giá trị suy diễn vào bảng.
+
+## Bổ sung Phase 2 (Migration 007)
+
+Migration `007_integrity_and_date_validation.sql` bổ sung:
+
+1. **2 CHECK giảm giá trên `don_hang` (F01):**
+   - `ck_don_hang_percentage_range`: `CHECK (loai_giam <> 'PHAN_TRAM' OR gia_tri_giam <= 100)`
+   - `ck_don_hang_no_discount_zero`: `CHECK (loai_giam <> 'KHONG_GIAM' OR gia_tri_giam = 0)`
+2. **15 CHECK văn bản bắt buộc không rỗng / không toàn khoảng trắng (F02):**
+   Áp dụng biểu thức `CHECK (column_name ~ U&'[^[:space:]\0085\00A0\2007\202F]')` cho:
+   - `chi_nhanh`: `ten_cn`, `dia_chi_cn`, `sdt_cn`
+   - `nhan_vien`: `ho_ten`, `sdt_nv`, `email_nv`, `chuc_vu`
+   - `nha_cung_cap`: `ten_ncc`, `sdt_ncc`, `dia_chi_ncc`
+   - `nguyen_lieu`: `ten_nl`, `don_vi_tinh`
+   - `san_pham`: `ten_mon`, `kich_co`
+   - `phan_cong`: `nhiem_vu`
+3. **7 function cập nhật definition runtime (F03, F04):**
+   - `fn_hr_save_employee`: giữ bản sửa `006`, từ chối đổi `ngay_vao_lam` nếu làm vô hiệu `phan_cong`, `don_hang` hoặc `phieu_nhap` (ngày theo `Asia/Ho_Chi_Minh`).
+   - `fn_hr_save_branch`: từ chối đổi `ngay_khai_truong` nếu làm vô hiệu `phan_cong`, `don_hang` hoặc `phieu_nhap` tại chi nhánh.
+   - `fn_hr_save_assignment`: khóa `nhan_vien, chi_nhanh` cùng thứ tự HR, kiểm tra `work_date >= ngay_vao_lam` và `work_date >= ngay_khai_truong` trên bản ghi hiệu lực.
+   - `fn_check_employee_permission`: bổ sung `EMPLOYEE_NOT_STARTED` và `BRANCH_NOT_OPENED` trước `PERMISSION_DENIED`.
+   - `fn_hr_revenue`, `fn_hr_top_products`, `fn_calculate_inventory`: từ chối `date_from > date_to` bằng `RAISE EXCEPTION` trước khi truy vấn.
