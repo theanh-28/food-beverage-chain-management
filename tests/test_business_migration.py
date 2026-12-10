@@ -428,13 +428,14 @@ def test_005_upgrade_preserves_data_and_installs_all_checks(isolated_database, t
     with psycopg.connect(url) as conn:
         assert conn.execute("SELECT count(*) FROM nguyen_lieu WHERE ma_nl='NL1'").fetchone() == (1,)
         checks = set(conn.execute(
-            """SELECT c.conname FROM pg_constraint c
+            """SELECT t.relname, c.conname FROM pg_constraint c
                JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
                WHERE n.nspname=current_schema() AND c.contype='c' AND c.convalidated
                  AND c.conname LIKE 'ck_%_nonempty'"""
         ).fetchall())
         assert {
-            (f"ck_{table}_{column}_nonempty",) for table, column in IDENTIFIERS.items()
+            (table, f"ck_{table}_{column}_nonempty")
+            for table, column in IDENTIFIERS.items()
         } <= checks
         assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (7,)
 

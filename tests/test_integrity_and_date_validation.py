@@ -468,6 +468,61 @@ def test_f03_save_employee_and_branch_chronology_protection(seeded_conn):
     assert bres == (date(2026, 1, 2),)
 
 
+def test_f03_branch_opened_on_update_preserves_existing_assignment(seeded_conn):
+    branch_before = seeded_conn.execute(
+        "SELECT * FROM chi_nhanh WHERE ma_cn='CN1'"
+    ).fetchone()
+    assignment_before = seeded_conn.execute(
+        "SELECT * FROM phan_cong WHERE ma_nv='NV1' AND so_pc=1"
+    ).fetchone()
+
+    with pytest.raises(
+        psycopg.errors.RaiseException,
+        match="Ngày khai trương mới làm vô hiệu phân công tại chi nhánh",
+    ), seeded_conn.transaction():
+        seeded_conn.execute(
+            "SELECT * FROM fn_hr_save_branch(%s)",
+            (Jsonb({"branch_id": "CN1", "opened_on": "2026-01-16"}),),
+        )
+
+    assert seeded_conn.execute(
+        "SELECT * FROM chi_nhanh WHERE ma_cn='CN1'"
+    ).fetchone() == branch_before
+    assert seeded_conn.execute(
+        "SELECT * FROM phan_cong WHERE ma_nv='NV1' AND so_pc=1"
+    ).fetchone() == assignment_before
+
+
+def test_f03_branch_opened_on_update_preserves_existing_order(seeded_conn):
+    # Loại phân công khỏi fixture để kiểm tra đúng nhánh bảo vệ đơn hàng.
+    seeded_conn.execute("DELETE FROM phan_cong WHERE ma_nv='NV1'")
+    assert seeded_conn.execute(
+        "SELECT count(*) FROM phan_cong WHERE ma_cn='CN1'"
+    ).fetchone() == (0,)
+    branch_before = seeded_conn.execute(
+        "SELECT * FROM chi_nhanh WHERE ma_cn='CN1'"
+    ).fetchone()
+    order_before = seeded_conn.execute(
+        "SELECT * FROM don_hang WHERE ma_don='DH1'"
+    ).fetchone()
+
+    with pytest.raises(
+        psycopg.errors.RaiseException,
+        match="Ngày khai trương mới làm vô hiệu đơn hàng tại chi nhánh",
+    ), seeded_conn.transaction():
+        seeded_conn.execute(
+            "SELECT * FROM fn_hr_save_branch(%s)",
+            (Jsonb({"branch_id": "CN1", "opened_on": "2026-01-16"}),),
+        )
+
+    assert seeded_conn.execute(
+        "SELECT * FROM chi_nhanh WHERE ma_cn='CN1'"
+    ).fetchone() == branch_before
+    assert seeded_conn.execute(
+        "SELECT * FROM don_hang WHERE ma_don='DH1'"
+    ).fetchone() == order_before
+
+
 def test_f03_permission_reason_codes_and_vn_timezone_boundary(seeded_conn):
     # Before employee start_date (2026-01-05)
     assert seeded_conn.execute(
