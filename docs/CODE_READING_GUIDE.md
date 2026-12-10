@@ -17,6 +17,8 @@ kết quả. Các bản chú giải là tài liệu đọc, không phải migrat
    [Inventory](sql-reading/INVENTORY_ANNOTATED.md),
    [Sales](sql-reading/SALES_ANNOTATED.md). Đối chiếu mã nguồn bất biến tại
    `database/modules/*/*_objects.sql` và phần được cài trong migration 004.
+   Riêng `fn_hr_save_employee` và `fn_sales_update_order`, đọc thêm migration 006
+   để thấy definition runtime sau bản vá DB-02; không chạy lại snapshot 004.
 4. `database/modules/*/{procedures,queries}/*.sql`: mỗi operation khi thực thi gọi
    function/view hoặc truy vấn bảng. `database/technical/` dành cho siêu dữ liệu.
 5. `app/db/registry.py` → `app/api/operations.py` → `app/db/executor.py`:

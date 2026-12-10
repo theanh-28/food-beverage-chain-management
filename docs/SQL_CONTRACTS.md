@@ -4,7 +4,7 @@
 
 > M3B: 38 operation runtime đã `IMPLEMENTED`. Mọi PostgreSQL `numeric`/`decimal` trong response nghiệp vụ, kể cả JSON/JSONB lồng nhau, là JSON string chính xác; integer, boolean, null, mã và ngày giờ giữ nguyên kiểu/quy ước.
 
-`/ready` chỉ sẵn sàng khi đủ 13 bảng, history/checksum migration 004–005, 43 object nghiệp vụ và 8 CHECK B01 đúng bảng, biểu thức, trạng thái validated trong schema đích.
+`/ready` chỉ sẵn sàng khi đủ 13 bảng, history/checksum migration 004–006, 43 object nghiệp vụ và 8 CHECK B01 đúng bảng, biểu thức, trạng thái validated trong schema đích. Migration 006 chỉ kiểm tra miền numeric trước coercion: salary âm rất nhỏ và tỷ lệ phần trăm lớn hơn 100 trên giá trị giảm hiệu lực bị từ chối trước khi ghi; `KHONG_GIAM` với giá trị khác 0 cũng bị từ chối trước rounding. Chữ ký, schema trả về và quy tắc làm tròn tiền giữ nguyên. Definition runtime của hai function sau khi cài 006 nằm trong migration 006; các file module và migration 004 là snapshot cũ.
 
 ## Quy ước chung
 

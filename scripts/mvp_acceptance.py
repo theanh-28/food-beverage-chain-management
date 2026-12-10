@@ -63,14 +63,14 @@ def main():
                 before = {
                     row[0]: (row[1], row[2]) for row in connection.execute("SELECT name, checksum, applied_at FROM schema_migrations")
                 }
-                assert len(before) == 5
+                assert len(before) == 6
                 for name, (digest, _) in before.items():
                     assert digest == sha256((ROOT / "database/migrations" / name).read_bytes()).hexdigest()
             run("migrate.py")
             with psycopg.connect(url) as connection:
                 after = {row[0]: (row[1], row[2]) for row in connection.execute("SELECT name, checksum, applied_at FROM schema_migrations")}
                 assert after == before
-            print("MIGRATION 001-005: PASS; rerun unchanged")
+            print("MIGRATION 001-006: PASS; rerun unchanged")
 
             run("seed_demo.py")
             with psycopg.connect(url) as connection:

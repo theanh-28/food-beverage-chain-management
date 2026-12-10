@@ -6,7 +6,7 @@ Thành viên muốn đọc và trình bày mã nguồn bắt đầu tại
 [Hướng dẫn đọc source](docs/CODE_READING_GUIDE.md), gồm đường dẫn đến bốn bản
 chú giải SQL và các test bảo vệ nghiệp vụ.
 
-> Trạng thái baseline CSDL: **DATABASE_MVP_FROZEN** (migration 001–005, 38 operation đã kích hoạt). Browser smoke trên PostgreSQL CI cách ly đã PASS; database chính chưa được nâng cấp.
+> Baseline đã nghiệm thu: **MVP_ACCEPTED / DATABASE_MVP_FROZEN** tại `ce0f455` (migration 001–005, 38 operation đã kích hoạt). Migration 006 trong nhánh hardening DB-02 đang chờ Tech Lead review và Human Owner nghiệm thu; chưa thiết lập lại trạng thái frozen cho bản sửa. Không chạy migration này trên database chính/demo trong giai đoạn review.
 
 PR #10 đã được merge; `main` hiện là branch chính thức của MVP. Không áp dụng migration hay seed vào database chính nếu chưa có kế hoạch triển khai và backup được phê duyệt.
 
