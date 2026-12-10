@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from time import monotonic, sleep
 from uuid import uuid4
@@ -63,6 +64,17 @@ def supplier(run):
                                        address="HN", email="test@example.test", status="HOP_TAC"))
 
 
+def assert_receipt_detail_lines(detail_lines, created_lines):
+    assert [
+        {key: value for key, value in line.items() if key != "line_amount"}
+        for line in detail_lines
+    ] == created_lines
+    for line in detail_lines:
+        assert Decimal(line["line_amount"]) == (
+            Decimal(line["quantity"]) * Decimal(line["unit_price"])
+        )
+
+
 def test_catalog(inventory):
     run, _ = inventory
     ingredient(run, "NL1")
@@ -102,7 +114,9 @@ def test_receipts_and_stock(inventory):
     assert run("list_receipts") == []
     h = run("create_receipt", receipt=receipt, lines=[line, dict(line, ingredient_id="NL2")])[0]
     assert h["line_count"] == 2
-    assert run("receipt_detail", receipt_id=h["receipt_id"])[0]["lines"] == h["lines"]
+    assert_receipt_detail_lines(
+        run("receipt_detail", receipt_id=h["receipt_id"])[0]["lines"], h["lines"]
+    )
     assert len(run("list_receipts", branch_id="CN1", date_from="2026-11-01", date_to="2026-11-01")) == 1
     assert run("list_receipts", date_from="2026-11-02") == []
     for code, kind in [("SP1", "DO_UONG"), ("SP2", "TOPPING")]:
@@ -167,7 +181,9 @@ def test_input_limits_and_receipt_rollback(inventory):
         invalid = dict(line, ingredient_id="NL2", **change)
         run("create_receipt", receipt=receipt, lines=[line, invalid], expected=400)
     assert [r["receipt_id"] for r in run("list_receipts")] == [saved["receipt_id"]]
-    assert run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"] == saved["lines"]
+    assert_receipt_detail_lines(
+        run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"], saved["lines"]
+    )
     run("update_threshold", branch_id="CN1", ingredient_id="NL1",
         minimum_threshold="99999999999.9995", expected=400)
 
@@ -235,7 +251,9 @@ def test_history_and_configured_threshold(inventory):
     run("create_receipt", receipt=receipt,
         lines=[dict(active_line, ingredient_id="NL2"), active_line], expected=400)
     assert [r["receipt_id"] for r in run("list_receipts")] == [saved["receipt_id"]]
-    assert run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"] == saved["lines"]
+    assert_receipt_detail_lines(
+        run("receipt_detail", receipt_id=saved["receipt_id"])[0]["lines"], saved["lines"]
+    )
     assert run("product_detail", product_id="SP1")[0]["quantity"] == "1.000"
     for threshold, below in [(0, False), (5, False), (6, True)]:
         run("update_threshold", branch_id="CN1", ingredient_id="NL1", minimum_threshold=threshold)

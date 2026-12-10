@@ -701,7 +701,7 @@ def test_007_upgrade_replay_and_historical_digests(database_url, tmp_path):
             _run_migrations(url, MIGRATIONS)
             with psycopg.connect(url) as conn:
                 history = conn.execute("SELECT name, checksum, applied_at FROM schema_migrations ORDER BY name").fetchall()
-                assert len(history) == 7
+                assert len(history) == 8
                 for name, digest in HISTORICAL_001_006.items():
                     assert sha256((MIGRATIONS / name).read_bytes()).hexdigest() == digest
                 assert conn.execute("SELECT ten_nl FROM nguyen_lieu WHERE ma_nl='KEEP'").fetchone() == ("Giữ lại",)

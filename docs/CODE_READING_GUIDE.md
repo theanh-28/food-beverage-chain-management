@@ -11,7 +11,7 @@ kết quả. Các bản chú giải là tài liệu đọc, không phải migrat
 1. [Đặc tả database](DATABASE_SPEC.md), [quy tắc nghiệp vụ](BUSINESS_RULES.md)
    và [hợp đồng SQL](SQL_CONTRACTS.md): hiểu R1–R15/B01–B13, tên bảng, đầu vào và kết quả.
 2. [Schema chú giải](sql-reading/SCHEMA_ANNOTATED.md): 13 bảng, khóa, CHECK, FK,
-   thay đổi của migration 003/005. Đọc cùng migration 001–005 trong
+   thay đổi của migration 003/005 và CHECK bổ sung tại 007. Đọc cùng migration 001–005, 007 trong
    `database/migrations/`; **không chỉnh migration cũ** vì trình chạy migration kiểm tra SHA-256.
 3. Object ba module: [HR & Analytics](sql-reading/HR_ANALYTICS_ANNOTATED.md),
    [Inventory](sql-reading/INVENTORY_ANNOTATED.md),
@@ -22,6 +22,8 @@ kết quả. Các bản chú giải là tài liệu đọc, không phải migrat
    Bảy function `fn_hr_save_employee`, `fn_hr_save_branch`, `fn_hr_save_assignment`,
    `fn_check_employee_permission`, `fn_hr_revenue`, `fn_hr_top_products` và
    `fn_calculate_inventory` có definition runtime tại migration 007.
+   `fn_sales_confirm_order` có definition runtime tại migration 008; các file
+   module và migration 004 chỉ là snapshot lịch sử đối với các function đã được thay.
    Các function không bị thay thế giữ definition từ migration 004; không chạy lại snapshot 004.
 4. `database/modules/*/{procedures,queries}/*.sql`: mỗi operation khi thực thi gọi
    function/view hoặc truy vấn bảng. `database/technical/` dành cho siêu dữ liệu.

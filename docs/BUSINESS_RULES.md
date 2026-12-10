@@ -63,6 +63,9 @@ Tên test là bằng chứng cho phạm vi được kiểm tra, không thay th�
 - **B08 — đã thống nhất:** tiền giảm phần trăm làm tròn đến **hai chữ số thập phân** (`round(..., 2)`) theo SQL hiện tại. Ví dụ `14.20 × 5.25%` cho `0.75`. Báo cáo môn học dùng cách diễn đạt này; không đổi thuật toán.
 - **R12:** Có thể tạo bản ghi danh mục `san_pham` trước công thức. `trg_inventory_require_recipe` từ chối INSERT/đổi `ma_sp` vào `dong_don` nếu sản phẩm chưa có ít nhất một dòng `cong_thuc`. Công thức được thay nguyên tử trước lần bán đầu; đã có dòng bán thì không thay công thức cũ.
 - **R14:** Thành tiền và tổng phiếu là giá trị suy diễn, không có cột lưu. Truy vấn minh họa ở `DATABASE_SPEC.md`.
+- **DB-05 — migration 008 đang review:** `fn_sales_confirm_order` khóa các sản phẩm của đơn theo mã và kiểm lại `DANG_BAN` trước khi chốt giá. Món chính hoặc topping đã ngừng bán làm toàn bộ lần xác nhận thất bại; đơn đã xác nhận trước đó không bị hồi tố.
+- **DB-09 — truy vấn runtime đang review:** `inventory.receipt_detail` nhân số lượng với đơn giá bằng `numeric` và cộng thành tổng phiếu khi đọc. Không lưu thành tiền hoặc làm tròn về hai chữ số thập phân.
+- **Giới hạn đồng thời:** DB-05 bảo vệ trạng thái/giá sản phẩm trong lúc xác nhận; đồng bộ quyền và phân công giữa HR, Sales và Inventory (DB-10) vẫn chưa được giải quyết toàn diện.
 
 ## Phân tầng thực thi (Enforcement Layering — Phase 2)
 

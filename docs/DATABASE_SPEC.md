@@ -44,6 +44,10 @@ ORDER BY d.ma_nl;
 
 Tích `numeric(14,3) × numeric(14,2)` có thể có 5 chữ số thập phân; truy vấn giữ nguyên kết quả chính xác. Không lưu hai giá trị suy diễn vào bảng.
 
+`inventory.receipt_detail` tính `line_amount` cho từng nguyên liệu và `total_amount`
+cho header bằng `numeric` tại thời điểm đọc. JSON lồng nhau đưa số thập phân ra
+chuỗi để API không làm mất độ chính xác; không thêm cột suy diễn vào schema.
+
 ## Bổ sung Phase 2 (Migration 007)
 
 Migration `007_integrity_and_date_validation.sql` bổ sung:
@@ -65,3 +69,10 @@ Migration `007_integrity_and_date_validation.sql` bổ sung:
    - `fn_hr_save_assignment`: khóa `nhan_vien, chi_nhanh` cùng thứ tự HR, kiểm tra `work_date >= ngay_vao_lam` và `work_date >= ngay_khai_truong` trên bản ghi hiệu lực.
    - `fn_check_employee_permission`: bổ sung `EMPLOYEE_NOT_STARTED` và `BRANCH_NOT_OPENED` trước `PERMISSION_DENIED`.
    - `fn_hr_revenue`, `fn_hr_top_products`, `fn_calculate_inventory`: từ chối `date_from > date_to` bằng `RAISE EXCEPTION` trước khi truy vấn.
+
+## Bổ sung hardening nộp bài (Migration 008, đang review)
+
+`008_sales_confirmation_integrity.sql` chỉ thay definition của
+`fn_sales_confirm_order`. Khi xác nhận đơn nháp, function khóa sản phẩm theo mã,
+kiểm mọi món chính và topping còn `DANG_BAN`, rồi chốt giá khi khóa vẫn được giữ.
+Không thay đổi 13 bảng hoặc các CHECK đã cài qua migration 001–007.
