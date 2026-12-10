@@ -10,4 +10,10 @@ Migration `006_numeric_domain_validation.sql` thay thế đúng hai function `fn
 
 Migration `007_integrity_and_date_validation.sql` thực hiện preflight dưới khóa bảng rồi bổ sung 17 CHECK (2 CHECK giảm giá `don_hang`, 15 CHECK văn bản bắt buộc không rỗng/khoảng trắng) và `CREATE OR REPLACE` 7 function (`fn_hr_save_employee` dựa trên bản 006, `fn_hr_save_branch`, `fn_hr_save_assignment`, `fn_check_employee_permission`, `fn_hr_top_products`, `fn_hr_revenue`, `fn_calculate_inventory`). SQL trong `database/modules/*/*_objects.sql` và migration 004 là snapshot bất biến trước bản vá; definition runtime sau khi cài 007 nằm trong migration 007. Không chạy lại file snapshot để ghi đè bản vá.
 
-Chỉ chạy 004–007 trên database thật khi có backup đã kiểm tra, quyền triển khai riêng và cửa sổ bảo trì không có tiến trình nghiệp vụ ghi dữ liệu. Khi preflight chặn, giữ nguyên database, đọc lỗi collision/dữ liệu, xử lý qua quyết định riêng rồi chạy lại runner; không DROP object, sửa dữ liệu hoặc bỏ qua preflight tại chỗ.
+Migration `008_sales_confirmation_integrity.sql` chỉ thay `fn_sales_confirm_order`:
+khóa và kiểm mọi sản phẩm của đơn trước khi chốt giá. Definition runtime của hàm
+này nằm ở 008; `fn_sales_update_order` ở 006, bảy hàm Phase 2 ở 007, các hàm
+khác ở 004. Truy vấn `queries/receipt_detail.sql` tính thành tiền/tổng phiếu khi
+đọc, không sửa view lịch sử hoặc lưu giá trị suy diễn.
+
+Chỉ chạy 004–008 trên database thật khi có backup đã kiểm tra, quyền triển khai riêng và cửa sổ bảo trì không có tiến trình nghiệp vụ ghi dữ liệu. Khi preflight chặn, giữ nguyên database, đọc lỗi collision/dữ liệu, xử lý qua quyết định riêng rồi chạy lại runner; không DROP object, sửa dữ liệu hoặc bỏ qua preflight tại chỗ.

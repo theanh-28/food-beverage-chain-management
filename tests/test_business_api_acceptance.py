@@ -3,9 +3,12 @@
 from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import importlib.util
 import shutil
+from threading import Event
+from time import monotonic
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -14,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.types.json import Jsonb
 
 from app.api import operations as api_operations
 from app.api import system as api_system
@@ -476,9 +480,11 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='005_nonempty_identifiers.sql'",
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='006_numeric_domain_validation.sql'",
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='007_integrity_and_date_validation.sql'",
+        "UPDATE schema_migrations SET checksum='invalid' WHERE name='008_sales_confirmation_integrity.sql'",
         "DELETE FROM schema_migrations WHERE name='005_nonempty_identifiers.sql'",
         "DELETE FROM schema_migrations WHERE name='006_numeric_domain_validation.sql'",
         "DELETE FROM schema_migrations WHERE name='007_integrity_and_date_validation.sql'",
+        "DELETE FROM schema_migrations WHERE name='008_sales_confirmation_integrity.sql'",
         "ALTER TABLE nguyen_lieu DROP CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty",
         "ALTER TABLE nguyen_lieu DROP CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty; "
         "ALTER TABLE nguyen_lieu ADD CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty CHECK (true)",
@@ -505,3 +511,296 @@ def test_readiness_does_not_accept_object_from_another_schema(acceptance):
     response = client.get("/ready")
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "BUSINESS_SCHEMA_INCOMPLETE"
+
+
+def seed_sales_confirmation(url):
+    """Tạo đơn nháp cùng phân công hiện hành trong schema thử nghiệm."""
+
+    business_day = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            """INSERT INTO chi_nhanh
+               (ma_cn, ten_cn, dia_chi_cn, sdt_cn, ngay_khai_truong,
+                trang_thai_cn, ma_nv_phu_trach)
+               VALUES ('CN_HARDEN', 'Chi nhánh', 'Địa chỉ', '0900000001',
+                       %s, 'HOAT_DONG', 'NV_HARDEN')""",
+            (business_day,),
+        )
+        conn.execute(
+            """INSERT INTO nhan_vien
+               (ma_nv, ho_ten, sdt_nv, email_nv, ngay_vao_lam,
+                trang_thai_nv, chuc_vu, luong_ca_nhan, ma_cn)
+               VALUES ('NV_HARDEN', 'Nhân viên', '0900000002',
+                       'harden@example.test', %s, 'DANG_LAM', 'Thu ngân', 0, 'CN_HARDEN')""",
+            (business_day,),
+        )
+        conn.execute(
+            "INSERT INTO nhan_vien_quyen VALUES ('NV_HARDEN', 'SELL')"
+        )
+        conn.execute(
+            """INSERT INTO phan_cong
+               (ma_nv, so_pc, ngay_lam, gio_bat_dau, gio_ket_thuc, nhiem_vu, ma_cn)
+               VALUES ('NV_HARDEN', 1, %s, '00:00', '23:59:59.999999',
+                       'Bán hàng', 'CN_HARDEN')""",
+            (business_day,),
+        )
+        conn.execute(
+            """INSERT INTO nguyen_lieu VALUES
+               ('NL_HARDEN', 'Nguyên liệu', 'g', NULL, 'DANG_DUNG')"""
+        )
+        conn.execute(
+            """INSERT INTO san_pham
+               (ma_sp, ten_mon, kich_co, loai_sp, trang_thai_sp, gia_ban)
+               VALUES ('SP_MAIN', 'Đồ uống', 'M', 'DO_UONG', 'DANG_BAN', 20.00),
+                      ('SP_ALT', 'Đồ uống khác', 'M', 'DO_UONG', 'DANG_BAN', 25.00),
+                      ('TP_MAIN', 'Topping', 'M', 'TOPPING', 'DANG_BAN', 4.00)"""
+        )
+        conn.execute(
+            """INSERT INTO cong_thuc VALUES
+               ('SP_MAIN', 'NL_HARDEN', 1),
+               ('SP_ALT', 'NL_HARDEN', 1),
+               ('TP_MAIN', 'NL_HARDEN', 1)"""
+        )
+        conn.execute(
+            """INSERT INTO don_hang
+               (ma_don, thoi_diem_tao, so_phuc_vu, kenh_ban, trang_thai_don,
+                ma_cn, ma_nv_lap)
+               VALUES ('DH_HARDEN', now(), 1, 'TAI_CHO', 'NHAP',
+                       'CN_HARDEN', 'NV_HARDEN')"""
+        )
+        conn.execute(
+            """INSERT INTO dong_don
+               (ma_don, so_dong, ma_sp, so_luong, don_gia_chot, so_dong_cha)
+               VALUES ('DH_HARDEN', 1, 'SP_MAIN', 1, 1.00, NULL),
+                      ('DH_HARDEN', 2, 'TP_MAIN', 1, 1.00, 1)"""
+        )
+
+
+def test_confirm_order_snapshots_prices_and_completed_order_survives_stop(acceptance):
+    client, url = acceptance
+    call, _ = operation_caller(client)
+    seed_sales_confirmation(url)
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE san_pham SET gia_ban=30.25 WHERE ma_sp='SP_MAIN'"
+        )
+        conn.execute(
+            "UPDATE san_pham SET gia_ban=5.50 WHERE ma_sp='TP_MAIN'"
+        )
+    confirmed = call(
+        "sales.confirm_order",
+        {"order_id": "DH_HARDEN", "employee_id": "NV_HARDEN"},
+    )[0]
+    assert confirmed["order_status"] == "DA_XAC_NHAN"
+    assert confirmed["merchandise_amount"] == "35.75"
+    with psycopg.connect(url) as conn:
+        assert conn.execute(
+            "SELECT so_dong, don_gia_chot FROM dong_don WHERE ma_don='DH_HARDEN' ORDER BY so_dong"
+        ).fetchall() == [(1, Decimal("30.25")), (2, Decimal("5.50"))]
+        conn.execute(
+            "UPDATE san_pham SET trang_thai_sp='NGUNG_BAN' WHERE ma_sp='SP_MAIN'"
+        )
+    call(
+        "sales.pay_order",
+        {"order_id": "DH_HARDEN", "payment_method": "TIEN_MAT", "reference": None},
+    )
+    for status in ("DANG_CHE_BIEN", "HOAN_TAT"):
+        assert call(
+            "sales.change_status",
+            {"order_id": "DH_HARDEN", "status": status, "employee_id": "NV_HARDEN"},
+        )[0]["order_status"] == status
+
+
+@pytest.mark.parametrize("stopped_product", ["SP_MAIN", "TP_MAIN"])
+def test_confirm_order_rejects_stopped_main_or_topping(acceptance, stopped_product):
+    client, url = acceptance
+    call, _ = operation_caller(client)
+    seed_sales_confirmation(url)
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            "UPDATE san_pham SET trang_thai_sp='NGUNG_BAN' WHERE ma_sp=%s",
+            (stopped_product,),
+        )
+        order_before = conn.execute(
+            "SELECT * FROM don_hang WHERE ma_don='DH_HARDEN'"
+        ).fetchone()
+        lines_before = conn.execute(
+            "SELECT * FROM dong_don WHERE ma_don='DH_HARDEN' ORDER BY so_dong"
+        ).fetchall()
+    denied = call(
+        "sales.confirm_order",
+        {"order_id": "DH_HARDEN", "employee_id": "NV_HARDEN"},
+        expected=400,
+    )
+    assert denied["detail"]["code"] == "BUSINESS_RULE_VIOLATION"
+    with psycopg.connect(url) as conn:
+        assert conn.execute(
+            "SELECT * FROM don_hang WHERE ma_don='DH_HARDEN'"
+        ).fetchone() == order_before
+        assert conn.execute(
+            "SELECT * FROM dong_don WHERE ma_don='DH_HARDEN' ORDER BY so_dong"
+        ).fetchall() == lines_before
+
+    call("sales.delete_line", {"order_id": "DH_HARDEN", "line_no": 2})
+    if stopped_product == "SP_MAIN":
+        call("sales.delete_line", {"order_id": "DH_HARDEN", "line_no": 1})
+        call(
+            "sales.add_line",
+            {"order_id": "DH_HARDEN", "product_id": "SP_ALT", "quantity": 1,
+             "parent_line": None, "note": None},
+        )
+    assert call(
+        "sales.confirm_order",
+        {"order_id": "DH_HARDEN", "employee_id": "NV_HARDEN"},
+    )[0]["order_status"] == "DA_XAC_NHAN"
+
+
+def test_receipt_detail_derives_exact_amounts(acceptance):
+    client, url = acceptance
+    call, _ = operation_caller(client)
+    seed_sales_confirmation(url)
+    with psycopg.connect(url) as conn:
+        conn.execute(
+            """INSERT INTO nha_cung_cap VALUES
+               ('NCC_HARDEN', 'Nhà cung cấp', '0900000003', NULL,
+                'Địa chỉ', 'HOP_TAC')"""
+        )
+        conn.execute(
+            """INSERT INTO nguyen_lieu VALUES
+               ('NL_SECOND', 'Nguyên liệu hai', 'g', NULL, 'DANG_DUNG')"""
+        )
+        conn.execute(
+            """INSERT INTO phieu_nhap
+               (so_phieu, thoi_diem_nhap, ghi_chu_nhap, ma_ncc, ma_cn, ma_nv_nhan)
+               VALUES ('PN_TOTAL', now(), 'Tổng tiền', 'NCC_HARDEN', 'CN_HARDEN', 'NV_HARDEN'),
+                      ('PN_EMPTY', now(), NULL, 'NCC_HARDEN', 'CN_HARDEN', 'NV_HARDEN')"""
+        )
+        conn.execute(
+            """INSERT INTO chi_tiet_nhap VALUES
+               ('PN_TOTAL', 'NL_HARDEN', 1.234, 2.50),
+               ('PN_TOTAL', 'NL_SECOND', 99999999999.999, 999999999999.99)"""
+        )
+    detail = call("inventory.receipt_detail", {"receipt_id": "PN_TOTAL"})[0]
+    assert detail["receipt_id"] == "PN_TOTAL"
+    assert (detail["supplier_id"], detail["branch_id"], detail["employee_id"], detail["note"]) == (
+        "NCC_HARDEN", "CN_HARDEN", "NV_HARDEN", "Tổng tiền"
+    )
+    assert detail["received_at"]
+    assert [line["ingredient_id"] for line in detail["lines"]] == ["NL_HARDEN", "NL_SECOND"]
+    assert detail["lines"][0]["line_amount"] == "3.08500"
+    large_amount = Decimal("99999999999.999") * Decimal("999999999999.99")
+    assert large_amount > Decimal("999999999999.99")
+    assert detail["lines"][1]["line_amount"] == str(large_amount)
+    assert detail["total_amount"] == str(Decimal("3.08500") + large_amount)
+    assert detail["lines"][0]["quantity"] == "1.234"
+    assert detail["lines"][0]["unit_price"] == "2.50"
+    assert detail["lines"][0]["ingredient_name"] == "Nguyên liệu"
+    assert detail["lines"][0]["unit"] == "g"
+    empty = call("inventory.receipt_detail", {"receipt_id": "PN_EMPTY"})[0]
+    assert empty["lines"] == [] and empty["total_amount"] == "0"
+    assert call("inventory.receipt_detail", {"receipt_id": "PN_UNKNOWN"}) == []
+
+
+def test_confirm_order_holds_product_lock_until_commit(acceptance):
+    _, url = acceptance
+    seed_sales_confirmation(url)
+    ready = Event()
+    worker_pid = {}
+
+    def stop_product():
+        with psycopg.connect(url) as updating:
+            updating.execute("SET lock_timeout = '5s'")
+            worker_pid["value"] = updating.execute(
+                "SELECT pg_backend_pid()"
+            ).fetchone()[0]
+            ready.set()
+            updating.execute(
+                "SELECT * FROM fn_inventory_save_product(%s)",
+                (Jsonb({"product_id": "SP_MAIN", "status": "NGUNG_BAN"}),),
+            )
+
+    with psycopg.connect(url) as confirming:
+        confirmed = confirming.execute(
+            "SELECT order_status FROM fn_sales_confirm_order('DH_HARDEN','NV_HARDEN')"
+        ).fetchone()
+        assert confirmed == ("DA_XAC_NHAN",)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(stop_product)
+            assert ready.wait(timeout=2)
+            observed_lock = False
+            try:
+                deadline = monotonic() + 2
+                while monotonic() < deadline:
+                    wait_type = confirming.execute(
+                        "SELECT wait_event_type FROM pg_stat_activity WHERE pid=%s",
+                        (worker_pid["value"],),
+                    ).fetchone()[0]
+                    if wait_type == "Lock":
+                        observed_lock = True
+                        break
+                    if future.done():
+                        break
+            finally:
+                confirming.commit()
+            future.result(timeout=5)
+        assert observed_lock, "Inventory phải chờ khóa sản phẩm đến khi xác nhận commit"
+
+    with psycopg.connect(url) as conn:
+        assert conn.execute(
+            "SELECT trang_thai_don FROM don_hang WHERE ma_don='DH_HARDEN'"
+        ).fetchone() == ("DA_XAC_NHAN",)
+        assert conn.execute(
+            "SELECT trang_thai_sp FROM san_pham WHERE ma_sp='SP_MAIN'"
+        ).fetchone() == ("NGUNG_BAN",)
+
+
+def test_confirm_order_rechecks_product_after_inventory_commit(acceptance):
+    _, url = acceptance
+    seed_sales_confirmation(url)
+    ready = Event()
+    worker_pid = {}
+
+    def confirm_order():
+        with psycopg.connect(url) as confirming:
+            confirming.execute("SET lock_timeout = '5s'")
+            worker_pid["value"] = confirming.execute(
+                "SELECT pg_backend_pid()"
+            ).fetchone()[0]
+            ready.set()
+            confirming.execute(
+                "SELECT * FROM fn_sales_confirm_order('DH_HARDEN','NV_HARDEN')"
+            )
+
+    with psycopg.connect(url) as updating:
+        updating.execute(
+            "UPDATE san_pham SET trang_thai_sp='NGUNG_BAN' WHERE ma_sp='TP_MAIN'"
+        )
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(confirm_order)
+            assert ready.wait(timeout=2)
+            observed_lock = False
+            try:
+                deadline = monotonic() + 2
+                while monotonic() < deadline:
+                    wait_type = updating.execute(
+                        "SELECT wait_event_type FROM pg_stat_activity WHERE pid=%s",
+                        (worker_pid["value"],),
+                    ).fetchone()[0]
+                    if wait_type == "Lock":
+                        observed_lock = True
+                        break
+                    if future.done():
+                        break
+            finally:
+                updating.commit()
+            with pytest.raises(psycopg.errors.RaiseException, match="đã ngừng bán"):
+                future.result(timeout=5)
+        assert observed_lock, "Sales phải chờ Inventory hoàn tất đổi trạng thái"
+
+    with psycopg.connect(url) as conn:
+        assert conn.execute(
+            "SELECT trang_thai_don FROM don_hang WHERE ma_don='DH_HARDEN'"
+        ).fetchone() == ("NHAP",)
+        assert conn.execute(
+            "SELECT so_dong, don_gia_chot FROM dong_don WHERE ma_don='DH_HARDEN' ORDER BY so_dong"
+        ).fetchall() == [(1, Decimal("1.00")), (2, Decimal("1.00"))]

@@ -1,8 +1,20 @@
 # Trạng thái triển khai
 
-## Hardening Phase 2 (DB-01, DB-03, DB-04, DB-08) đang review
+## Hardening nộp bài (DB-05, DB-09) đang review
 
-Baseline `4b5a99561bf6652fcbc1cfa7806a3ad8293a7607` (Phase 1 DB-02 đã nghiệm thu và merge vào `main`).
+Baseline `aa6cb542fe1e2b13e6d9d50e6546f240e822dcf9` đã merge Phase 1 và
+Phase 2. Migration 008 chỉ thay `fn_sales_confirm_order` để kiểm tra lại sản phẩm
+trước xác nhận; `inventory.receipt_detail` tính thành tiền/tổng phiếu khi đọc.
+Chưa triển khai migration 008 vào database chính/demo. DB-10 về đồng bộ quyền và
+phân công liên module còn hoãn; DB-06 và DB-07 không đổi.
+Trên PostgreSQL 17 cách ly, RED ở 001–007 nhận sai sản phẩm `NGUNG_BAN` và thiếu
+`line_amount`; GREEN sau 008 và truy vấn mới đạt 311 Pytest passed (1 warning
+Starlette), Node 4/4, Ruff và `mvp_acceptance.py` PASS. Migration cài mới,
+nâng cấp 007→008 và replay không đổi dữ liệu/sequence đã được kiểm thử.
+
+## Hardening Phase 2 (DB-01, DB-03, DB-04, DB-08) — đã nghiệm thu và merge
+
+Baseline Phase 2: `4b5a99561bf6652fcbc1cfa7806a3ad8293a7607` (Phase 1 DB-02 đã merge vào `main`). PR #13 đã merge tại `aa6cb542fe1e2b13e6d9d50e6546f240e822dcf9`.
 Migration `007_integrity_and_date_validation.sql` bổ sung 2 CHECK giảm giá ở cấp bảng `don_hang` (F01),
 15 CHECK văn bản bắt buộc không rỗng/khoảng trắng (F02), quy tắc mốc ngày HR và 2 `reason_code`
 `EMPLOYEE_NOT_STARTED`, `BRANCH_NOT_OPENED` trong 4 function HR (F03), cùng kiểm tra khoảng ngày
@@ -13,9 +25,9 @@ Không đổi 13 bảng, 43 object nghiệp vụ, 38 operation hay migration 001
 
 Baseline `ce0f455` là **MVP_ACCEPTED / DATABASE_MVP_FROZEN**. Migration 006
 chỉ sửa kiểm tra miền numeric trước coercion trong hai function HR/Sales;
-không đổi migration 001–005, module snapshot, schema hay Registry. Bản vá đang
-chờ Tech Lead review và Human Owner nghiệm thu; không tuyên bố baseline frozen
-đã được thiết lập lại và không triển khai lên database chính/demo. Bằng chứng
+không đổi migration 001–005, module snapshot, schema hay Registry. Tại checkpoint
+review Phase 1, bản vá còn chờ Tech Lead/Human Owner nghiệm thu và chưa triển khai
+lên database chính/demo; Phase 1 về sau đã được merge. Bằng chứng
 kiểm thử của PR được ghi riêng; các số liệu lịch sử dưới đây giữ nguyên.
 
 Rehearsal trên PostgreSQL 17 cách ly: RED trên 001–005 chứng minh salary

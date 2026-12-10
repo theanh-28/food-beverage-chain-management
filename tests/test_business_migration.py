@@ -17,6 +17,7 @@ MIGRATION_004 = MIGRATIONS / "004_install_business_objects.sql"
 MIGRATION_005 = MIGRATIONS / "005_nonempty_identifiers.sql"
 MIGRATION_006 = MIGRATIONS / "006_numeric_domain_validation.sql"
 MIGRATION_007 = MIGRATIONS / "007_integrity_and_date_validation.sql"
+MIGRATION_008 = MIGRATIONS / "008_sales_confirmation_integrity.sql"
 
 MIGRATE_SPEC = importlib.util.spec_from_file_location("migration_runner", ROOT / "scripts/migrate.py")
 assert MIGRATE_SPEC is not None and MIGRATE_SPEC.loader is not None
@@ -198,12 +199,12 @@ def test_e01_fresh_installation(isolated_database):
             "001_create_tables.sql", "002_base_constraints.sql",
             "003_review_schema_alignment.sql", "004_install_business_objects.sql",
             "005_nonempty_identifiers.sql", "006_numeric_domain_validation.sql",
-            "007_integrity_and_date_validation.sql",
+            "007_integrity_and_date_validation.sql", "008_sales_confirmation_integrity.sql",
         ]
-        assert history[-4][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
-        assert history[-3][1] == sha256(MIGRATION_005.read_bytes()).hexdigest()
-        assert history[-2][1] == sha256(MIGRATION_006.read_bytes()).hexdigest()
-        assert history[-1][1] == sha256(MIGRATION_007.read_bytes()).hexdigest()
+        for path in (MIGRATION_004, MIGRATION_005, MIGRATION_006, MIGRATION_007, MIGRATION_008):
+            assert next(checksum for name, checksum in history if name == path.name) == (
+                sha256(path.read_bytes()).hexdigest()
+            )
         for sequence in sorted(SEQUENCES):
             assert conn.execute(
                 sql.SQL("SELECT last_value,is_called FROM {}").format(sql.Identifier(sequence))
@@ -219,8 +220,53 @@ def test_e02_upgrade_foundation(isolated_database, tmp_path):
     run_migrations(url)
     with psycopg.connect(url) as conn:
         assert conn.execute("SELECT ten_nl FROM nguyen_lieu WHERE ma_nl='KEEP'").fetchone() == ("Keep",)
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (7,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (8,)
         assert_business_objects(conn, present=True)
+
+
+def test_008_upgrade_from_007_preserves_data_and_replays(isolated_database, tmp_path):
+    assert sha256(MIGRATION_007.read_bytes()).hexdigest() == (
+        "32a95fa81d0a5f7722ea96793b6ee4fe64959ed5211640420f1587bcbc151a08"
+    )
+    url, _ = isolated_database
+    through_007 = tmp_path / "through_007"
+    through_007.mkdir()
+    for path in sorted(MIGRATIONS.glob("00[1-7]_*.sql")):
+        shutil.copyfile(path, through_007 / path.name)
+    run_migrations(url, through_007)
+    with psycopg.connect(url) as conn:
+        conn.execute("INSERT INTO nguyen_lieu VALUES ('KEEP','Giữ lại','g',NULL,'DANG_DUNG')")
+        assert conn.execute("SELECT nextval('seq_sales_order_id')").fetchone() == (1,)
+        before = conn.execute(
+            "SELECT name, checksum, applied_at FROM schema_migrations ORDER BY name"
+        ).fetchall()
+        assert len(before) == 7
+
+    run_migrations(url)
+    with psycopg.connect(url) as conn:
+        after = conn.execute(
+            "SELECT name, checksum, applied_at FROM schema_migrations ORDER BY name"
+        ).fetchall()
+        assert after[:7] == before
+        assert after[-1][0:2] == (
+            MIGRATION_008.name, sha256(MIGRATION_008.read_bytes()).hexdigest()
+        )
+        assert conn.execute(
+            "SELECT ten_nl FROM nguyen_lieu WHERE ma_nl='KEEP'"
+        ).fetchone() == ("Giữ lại",)
+        assert conn.execute(
+            "SELECT last_value, is_called FROM seq_sales_order_id"
+        ).fetchone() == (1, True)
+        definition = conn.execute(
+            "SELECT pg_get_functiondef('fn_sales_confirm_order(text,text)'::regprocedure)"
+        ).fetchone()[0]
+        assert "FOR SHARE OF sp" in definition
+
+    run_migrations(url)
+    with psycopg.connect(url) as conn:
+        assert conn.execute(
+            "SELECT name, checksum, applied_at FROM schema_migrations ORDER BY name"
+        ).fetchall() == after
 
 
 def test_e03_upgrade_with_valid_data(isolated_database, tmp_path):
@@ -437,7 +483,7 @@ def test_005_upgrade_preserves_data_and_installs_all_checks(isolated_database, t
             (table, f"ck_{table}_{column}_nonempty")
             for table, column in IDENTIFIERS.items()
         } <= checks
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (7,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (8,)
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\t\n", "\u0085", "\u00a0", "\u2007", "\u202f"])
