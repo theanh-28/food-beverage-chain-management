@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = ROOT / "database/migrations"
 MIGRATION_004 = MIGRATIONS / "004_install_business_objects.sql"
 MIGRATION_005 = MIGRATIONS / "005_nonempty_identifiers.sql"
+MIGRATION_006 = MIGRATIONS / "006_numeric_domain_validation.sql"
 
 MIGRATE_SPEC = importlib.util.spec_from_file_location("migration_runner", ROOT / "scripts/migrate.py")
 assert MIGRATE_SPEC is not None and MIGRATE_SPEC.loader is not None
@@ -195,10 +196,11 @@ def test_e01_fresh_installation(isolated_database):
         assert [row[0] for row in history] == [
             "001_create_tables.sql", "002_base_constraints.sql",
             "003_review_schema_alignment.sql", "004_install_business_objects.sql",
-            "005_nonempty_identifiers.sql",
+            "005_nonempty_identifiers.sql", "006_numeric_domain_validation.sql",
         ]
-        assert history[-2][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
-        assert history[-1][1] == sha256(MIGRATION_005.read_bytes()).hexdigest()
+        assert history[-3][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
+        assert history[-2][1] == sha256(MIGRATION_005.read_bytes()).hexdigest()
+        assert history[-1][1] == sha256(MIGRATION_006.read_bytes()).hexdigest()
         for sequence in sorted(SEQUENCES):
             assert conn.execute(
                 sql.SQL("SELECT last_value,is_called FROM {}").format(sql.Identifier(sequence))
@@ -214,7 +216,7 @@ def test_e02_upgrade_foundation(isolated_database, tmp_path):
     run_migrations(url)
     with psycopg.connect(url) as conn:
         assert conn.execute("SELECT ten_nl FROM nguyen_lieu WHERE ma_nl='KEEP'").fetchone() == ("Keep",)
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (5,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (6,)
         assert_business_objects(conn, present=True)
 
 
@@ -431,7 +433,7 @@ def test_005_upgrade_preserves_data_and_installs_all_checks(isolated_database, t
         assert checks == {
             table: f"ck_{table}_{column}_nonempty" for table, column in IDENTIFIERS.items()
         }
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (5,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (6,)
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\t\n", "\u0085", "\u00a0", "\u2007", "\u202f"])

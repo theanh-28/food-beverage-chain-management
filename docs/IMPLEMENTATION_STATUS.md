@@ -1,5 +1,24 @@
 # Trạng thái triển khai
 
+## Hardening DB-02 đang review
+
+Baseline `ce0f455` là **MVP_ACCEPTED / DATABASE_MVP_FROZEN**. Migration 006
+chỉ sửa kiểm tra miền numeric trước coercion trong hai function HR/Sales;
+không đổi migration 001–005, module snapshot, schema hay Registry. Bản vá đang
+chờ Tech Lead review và Human Owner nghiệm thu; không tuyên bố baseline frozen
+đã được thiết lập lại và không triển khai lên database chính/demo. Bằng chứng
+kiểm thử của PR được ghi riêng; các số liệu lịch sử dưới đây giữ nguyên.
+
+Rehearsal trên PostgreSQL 17 cách ly: RED trên 001–005 chứng minh salary
+`-0.001` và discount `100.001%` được nhận sai; GREEN sau 006 và bộ kiểm thử
+đầy đủ đạt **138 passed, 0 failed, 0 skipped** (1 warning từ Starlette),
+Ruff PASS, 4 Node regression PASS, `scripts/mvp_acceptance.py` PASS.
+Fresh install, upgrade từ 001–005 có dữ liệu, replay, checksum 001–006,
+readiness thiếu/sai checksum 006 và bảo toàn sequence đều được kiểm tra.
+`uv sync --locked --extra dev` đạt trong container; Python `.venv` trên máy
+Windows thử nghiệm bị Application Control chặn nên không có kết quả uv local.
+CI trên HEAD cuối cùng chỉ được ghi nhận sau khi PR chạy xong.
+
 Trạng thái hiện hành sau PR #10: **MVP_ACCEPTED**, **MAIN_MERGED** và
 **DATABASE_MVP_FROZEN**. Baseline nghiệp vụ `a7e48572036d6b97e739fa56c8981e191b3713df`:
 13 bảng, 38/38 operation IMPLEMENTED, 100 pytest PASS, 4 Node regression PASS,

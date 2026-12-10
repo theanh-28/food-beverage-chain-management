@@ -21,6 +21,7 @@ BUSINESS_TABLES = {
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION_004 = ROOT / "database/migrations/004_install_business_objects.sql"
 MIGRATION_005 = ROOT / "database/migrations/005_nonempty_identifiers.sql"
+MIGRATION_006 = ROOT / "database/migrations/006_numeric_domain_validation.sql"
 NONEMPTY_IDENTIFIERS = {
     "chi_nhanh": "ma_cn", "nhan_vien": "ma_nv", "nha_cung_cap": "ma_ncc",
     "nguyen_lieu": "ma_nl", "san_pham": "ma_sp", "phieu_nhap": "so_phieu",
@@ -78,7 +79,7 @@ def ready() -> dict[str, str | int]:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
         # So file migration với schema_migrations để phát hiện DB cài thiếu
         # hoặc mã migration bị sửa sau khi áp dụng.
-        for path in (MIGRATION_004, MIGRATION_005):
+        for path in (MIGRATION_004, MIGRATION_005, MIGRATION_006):
             migration = executor.execute_technical(
                 "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)
             )
