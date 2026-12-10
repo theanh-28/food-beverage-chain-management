@@ -475,8 +475,10 @@ def test_readiness_distinguishes_foundation_from_business(database_url, tmp_path
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='004_install_business_objects.sql'",
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='005_nonempty_identifiers.sql'",
         "UPDATE schema_migrations SET checksum='invalid' WHERE name='006_numeric_domain_validation.sql'",
+        "UPDATE schema_migrations SET checksum='invalid' WHERE name='007_integrity_and_date_validation.sql'",
         "DELETE FROM schema_migrations WHERE name='005_nonempty_identifiers.sql'",
         "DELETE FROM schema_migrations WHERE name='006_numeric_domain_validation.sql'",
+        "DELETE FROM schema_migrations WHERE name='007_integrity_and_date_validation.sql'",
         "ALTER TABLE nguyen_lieu DROP CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty",
         "ALTER TABLE nguyen_lieu DROP CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty; "
         "ALTER TABLE nguyen_lieu ADD CONSTRAINT ck_nguyen_lieu_ma_nl_nonempty CHECK (true)",

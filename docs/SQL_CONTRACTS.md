@@ -119,7 +119,7 @@ Migration 005 đã thêm CHECK B01: mã gốc và mã quyền phải có ít nh�
 
 | Chủ sở hữu | Chữ ký/đầu vào | Đầu ra và trách nhiệm |
 |---|---|---|
-| HR | `fn_check_employee_permission(employee_id:string, permission:string, branch_id:string, occurred_at:timestamp)` | Trả `allowed:boolean`, `reason_code:string?`; kiểm quyền/phân công bao phủ. `reason_code`: `EMPLOYEE_NOT_FOUND`, `EMPLOYEE_INACTIVE`, `BRANCH_NOT_FOUND`, `BRANCH_INACTIVE`, `PERMISSION_DENIED`, `NO_ACTIVE_ASSIGNMENT`. |
+| HR | `fn_check_employee_permission(employee_id:string, permission:string, branch_id:string, occurred_at:timestamp)` | Trả `allowed:boolean`, `reason_code:string?`; kiểm quyền/phân công bao phủ. `reason_code`: `EMPLOYEE_NOT_FOUND`, `EMPLOYEE_INACTIVE`, `BRANCH_NOT_FOUND`, `BRANCH_INACTIVE`, `EMPLOYEE_NOT_STARTED`, `BRANCH_NOT_OPENED`, `PERMISSION_DENIED`, `NO_ACTIVE_ASSIGNMENT`. |
 | Sales | `fn_calculate_order_totals(order_id:string)` | Trả `merchandise_amount:decimal`, `actual_discount:decimal`, `amount_due:decimal`, `payment_status:string`, `order_status:string`; nguồn duy nhất cho thanh toán/Analytics. |
 | Inventory | `fn_calculate_inventory(branch_id:string?, date_from:date?, date_to:date?)` | Trả `branch_id`, `ingredient_id`, `received:decimal`, `consumed:decimal`, `remaining:decimal`, `unit`; nguồn duy nhất cho cảnh báo/Analytics. |
 
@@ -156,3 +156,10 @@ Các quy ước HR/Analytics và Inventory nêu trên đã được leader phê 
 - Decimal được trả bằng JSON string chính xác, không đi qua float. Frontend M4 không ép chuỗi decimal qua JavaScript Number nếu cần độ chính xác.
 - `/ready` phân biệt foundation 001–003 với business schema 001–004 và từ chối checksum/object không hoàn chỉnh.
 - `sales.update_line` trả `order_id`, `line_no`, `product_id`, `quantity`, `parent_line`, `order_status`; client gọi `sales.order_detail` sau mutation để đọc note, lines và tổng tiền chính thức.
+
+### Quy ước Phase 2 (Migration 007 và API boundary)
+
+- **Khoảng ngày đảo ngược (`date_from > date_to`):**
+  - Ở lớp **API (`app/api/operations.py`)**: 6 operation `analytics.dashboard`, `analytics.revenue`, `analytics.top_products`, `analytics.inventory_flow`, `sales.list_orders`, `inventory.list_receipts` trả HTTP `422` (`code = INVALID_PARAMETERS`, `message = "Ngày bắt đầu không được sau ngày kết thúc"`, `fields = ["date_from", "date_to"]`).
+  - Ở lớp **SQL (`007_integrity_and_date_validation.sql`)**: `fn_hr_revenue`, `fn_hr_top_products` và `fn_calculate_inventory` (cũng bảo vệ `analytics.dashboard`) từ chối `date_from > date_to` bằng `RAISE EXCEPTION`, kể cả khi database không có phát sinh. `sales.list_orders` và `inventory.list_receipts` giữ nguyên plain SQL query và được kiểm tra tại biên API.
+- **Mốc ngày HR (B02/B04):** `fn_hr_save_assignment` yêu cầu `work_date >= employee.start_date` và `work_date >= assigned_branch.opened_on` trên bản ghi hiệu lực. `fn_hr_save_employee` và `fn_hr_save_branch` từ chối đổi `ngay_vao_lam` / `ngay_khai_truong` làm vô hiệu dữ liệu `phan_cong`, `don_hang` hoặc `phieu_nhap` hiện hữu (theo ngày `Asia/Ho_Chi_Minh`).

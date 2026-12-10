@@ -16,9 +16,13 @@ kết quả. Các bản chú giải là tài liệu đọc, không phải migrat
 3. Object ba module: [HR & Analytics](sql-reading/HR_ANALYTICS_ANNOTATED.md),
    [Inventory](sql-reading/INVENTORY_ANNOTATED.md),
    [Sales](sql-reading/SALES_ANNOTATED.md). Đối chiếu mã nguồn bất biến tại
-   `database/modules/*/*_objects.sql` và phần được cài trong migration 004.
-   Riêng `fn_hr_save_employee` và `fn_sales_update_order`, đọc thêm migration 006
-   để thấy definition runtime sau bản vá DB-02; không chạy lại snapshot 004.
+   `database/modules/*/*_objects.sql` và phần được cài trong migration 004;
+   ba file `*_objects.sql` là snapshot lịch sử, không phải mọi definition runtime mới nhất.
+   `fn_sales_update_order` có definition runtime tại migration 006.
+   Bảy function `fn_hr_save_employee`, `fn_hr_save_branch`, `fn_hr_save_assignment`,
+   `fn_check_employee_permission`, `fn_hr_revenue`, `fn_hr_top_products` và
+   `fn_calculate_inventory` có definition runtime tại migration 007.
+   Các function không bị thay thế giữ definition từ migration 004; không chạy lại snapshot 004.
 4. `database/modules/*/{procedures,queries}/*.sql`: mỗi operation khi thực thi gọi
    function/view hoặc truy vấn bảng. `database/technical/` dành cho siêu dữ liệu.
 5. `app/db/registry.py` → `app/api/operations.py` → `app/db/executor.py`:

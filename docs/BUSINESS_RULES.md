@@ -63,3 +63,15 @@ Tên test là bằng chứng cho phạm vi được kiểm tra, không thay th�
 - **B08 — đã thống nhất:** tiền giảm phần trăm làm tròn đến **hai chữ số thập phân** (`round(..., 2)`) theo SQL hiện tại. Ví dụ `14.20 × 5.25%` cho `0.75`. Báo cáo môn học dùng cách diễn đạt này; không đổi thuật toán.
 - **R12:** Có thể tạo bản ghi danh mục `san_pham` trước công thức. `trg_inventory_require_recipe` từ chối INSERT/đổi `ma_sp` vào `dong_don` nếu sản phẩm chưa có ít nhất một dòng `cong_thuc`. Công thức được thay nguyên tử trước lần bán đầu; đã có dòng bán thì không thay công thức cũ.
 - **R14:** Thành tiền và tổng phiếu là giá trị suy diễn, không có cột lưu. Truy vấn minh họa ở `DATABASE_SPEC.md`.
+
+## Phân tầng thực thi (Enforcement Layering — Phase 2)
+
+Không phải mọi quy tắc nghiệp vụ đều được bảo vệ khi ghi DML trực tiếp lên bảng; hệ thống phân tầng kiểm soát theo phạm vi như sau:
+
+| Lớp thực thi | Quy tắc | Cơ chế | Phạm vi bảo vệ | Test chứng minh |
+| --- | --- | --- | --- | --- |
+| CHECK miền giá trị lưu trữ | B01 (8 mã), F02 (15 cột text), B05/F01 (2 CHECK giảm giá `don_hang`) | `CHECK` trong `005` và `007` | Mọi lệnh `INSERT`/`UPDATE` trực tiếp trên bảng và qua operation | `test_f01_*`, `test_f02_*` |
+| Validation trước coercion | B05 (lương âm, giảm giá >100 / `KHONG_GIAM` ≠ 0) | Kiểm tra JSON/tham số gốc trong `006` (`fn_hr_save_employee`, `fn_sales_update_order`) | Qua function SQL trước khi ép về `numeric(14,2)` | `test_numeric_domain_migration.py` |
+| Quy tắc liên bảng & chuyển trạng thái | B02, B03, B04, B06–B13, F03 (mốc ngày `work_date >= start_date`, `work_date >= opened_on`) | Function PL/pgSQL/SQL & trigger (`004`, `007`) | Qua operation/function nghiệp vụ (không phải constraint liên bảng toàn cục khi DML trực tiếp) | `test_f03_*`, `test_sales_sql.py`, `test_inventory.py`, `test_hr_analytics.py` |
+| API validation khoảng ngày | F04 (`sales.list_orders`, `inventory.list_receipts`, 4 operation `analytics.*`) | Kiểm tra `date_from > date_to` trong `app/api/operations.py` (HTTP 422 `INVALID_PARAMETERS`) | Qua HTTP API / `run_registered_operation` | `test_f04_api_*` |
+| SQL validation khoảng ngày | F04 (`fn_hr_revenue`, `fn_hr_top_products`, `fn_calculate_inventory`) | `RAISE EXCEPTION` ở đầu function PL/pgSQL (`007`), bảo vệ cả `analytics.dashboard` | Mọi lời gọi SQL trực tiếp kể cả khi DB trống | `test_f04_sql_*` |

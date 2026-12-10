@@ -16,6 +16,7 @@ MIGRATIONS = ROOT / "database/migrations"
 MIGRATION_004 = MIGRATIONS / "004_install_business_objects.sql"
 MIGRATION_005 = MIGRATIONS / "005_nonempty_identifiers.sql"
 MIGRATION_006 = MIGRATIONS / "006_numeric_domain_validation.sql"
+MIGRATION_007 = MIGRATIONS / "007_integrity_and_date_validation.sql"
 
 MIGRATE_SPEC = importlib.util.spec_from_file_location("migration_runner", ROOT / "scripts/migrate.py")
 assert MIGRATE_SPEC is not None and MIGRATE_SPEC.loader is not None
@@ -197,10 +198,12 @@ def test_e01_fresh_installation(isolated_database):
             "001_create_tables.sql", "002_base_constraints.sql",
             "003_review_schema_alignment.sql", "004_install_business_objects.sql",
             "005_nonempty_identifiers.sql", "006_numeric_domain_validation.sql",
+            "007_integrity_and_date_validation.sql",
         ]
-        assert history[-3][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
-        assert history[-2][1] == sha256(MIGRATION_005.read_bytes()).hexdigest()
-        assert history[-1][1] == sha256(MIGRATION_006.read_bytes()).hexdigest()
+        assert history[-4][1] == sha256(MIGRATION_004.read_bytes()).hexdigest()
+        assert history[-3][1] == sha256(MIGRATION_005.read_bytes()).hexdigest()
+        assert history[-2][1] == sha256(MIGRATION_006.read_bytes()).hexdigest()
+        assert history[-1][1] == sha256(MIGRATION_007.read_bytes()).hexdigest()
         for sequence in sorted(SEQUENCES):
             assert conn.execute(
                 sql.SQL("SELECT last_value,is_called FROM {}").format(sql.Identifier(sequence))
@@ -216,7 +219,7 @@ def test_e02_upgrade_foundation(isolated_database, tmp_path):
     run_migrations(url)
     with psycopg.connect(url) as conn:
         assert conn.execute("SELECT ten_nl FROM nguyen_lieu WHERE ma_nl='KEEP'").fetchone() == ("Keep",)
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (6,)
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (7,)
         assert_business_objects(conn, present=True)
 
 
@@ -424,16 +427,17 @@ def test_005_upgrade_preserves_data_and_installs_all_checks(isolated_database, t
     run_migrations(url)
     with psycopg.connect(url) as conn:
         assert conn.execute("SELECT count(*) FROM nguyen_lieu WHERE ma_nl='NL1'").fetchone() == (1,)
-        checks = dict(conn.execute(
+        checks = set(conn.execute(
             """SELECT t.relname, c.conname FROM pg_constraint c
                JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
                WHERE n.nspname=current_schema() AND c.contype='c' AND c.convalidated
                  AND c.conname LIKE 'ck_%_nonempty'"""
-        ))
-        assert checks == {
-            table: f"ck_{table}_{column}_nonempty" for table, column in IDENTIFIERS.items()
-        }
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (6,)
+        ).fetchall())
+        assert {
+            (table, f"ck_{table}_{column}_nonempty")
+            for table, column in IDENTIFIERS.items()
+        } <= checks
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone() == (7,)
 
 
 @pytest.mark.parametrize("value", ["", "   ", "\t\n", "\u0085", "\u00a0", "\u2007", "\u202f"])

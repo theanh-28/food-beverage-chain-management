@@ -1,6 +1,15 @@
 # Trạng thái triển khai
 
-## Hardening DB-02 đang review
+## Hardening Phase 2 (DB-01, DB-03, DB-04, DB-08) đang review
+
+Baseline `4b5a99561bf6652fcbc1cfa7806a3ad8293a7607` (Phase 1 DB-02 đã nghiệm thu và merge vào `main`).
+Migration `007_integrity_and_date_validation.sql` bổ sung 2 CHECK giảm giá ở cấp bảng `don_hang` (F01),
+15 CHECK văn bản bắt buộc không rỗng/khoảng trắng (F02), quy tắc mốc ngày HR và 2 `reason_code`
+`EMPLOYEE_NOT_STARTED`, `BRANCH_NOT_OPENED` trong 4 function HR (F03), cùng kiểm tra khoảng ngày
+đảo ngược tại 3 function SQL và biên API cho 6 operation danh sách/thống kê (F04).
+Không đổi 13 bảng, 43 object nghiệp vụ, 38 operation hay migration 001–006.
+
+## Hardening DB-02 (Phase 1 — đã merge)
 
 Baseline `ce0f455` là **MVP_ACCEPTED / DATABASE_MVP_FROZEN**. Migration 006
 chỉ sửa kiểm tra miền numeric trước coercion trong hai function HR/Sales;

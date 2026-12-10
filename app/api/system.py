@@ -22,11 +22,24 @@ ROOT = Path(__file__).resolve().parents[2]
 MIGRATION_004 = ROOT / "database/migrations/004_install_business_objects.sql"
 MIGRATION_005 = ROOT / "database/migrations/005_nonempty_identifiers.sql"
 MIGRATION_006 = ROOT / "database/migrations/006_numeric_domain_validation.sql"
+MIGRATION_007 = ROOT / "database/migrations/007_integrity_and_date_validation.sql"
 NONEMPTY_IDENTIFIERS = {
     "chi_nhanh": "ma_cn", "nhan_vien": "ma_nv", "nha_cung_cap": "ma_ncc",
     "nguyen_lieu": "ma_nl", "san_pham": "ma_sp", "phieu_nhap": "so_phieu",
     "don_hang": "ma_don", "nhan_vien_quyen": "quyen_thao_tac",
 }
+NONEMPTY_TEXT_VARCHAR = (
+    ("chi_nhanh", "ten_cn"), ("chi_nhanh", "sdt_cn"),
+    ("nhan_vien", "ho_ten"), ("nhan_vien", "sdt_nv"), ("nhan_vien", "email_nv"), ("nhan_vien", "chuc_vu"),
+    ("nha_cung_cap", "ten_ncc"), ("nha_cung_cap", "sdt_ncc"),
+    ("nguyen_lieu", "ten_nl"), ("nguyen_lieu", "don_vi_tinh"),
+    ("san_pham", "ten_mon"), ("san_pham", "kich_co"),
+    ("phan_cong", "nhiem_vu"),
+)
+NONEMPTY_TEXT_COLUMNS = (
+    ("chi_nhanh", "dia_chi_cn"),
+    ("nha_cung_cap", "dia_chi_ncc"),
+)
 BUSINESS_FUNCTIONS = {
     "fn_check_employee_permission(text, text, text, timestamp with time zone)",
     "fn_hr_validate_object(jsonb, text[], text[], text[])", "fn_hr_save_employee(jsonb)",
@@ -79,7 +92,7 @@ def ready() -> dict[str, str | int]:
             raise HTTPException(503, {"code": "SCHEMA_INCOMPLETE", "message": "Schema nền tảng chưa đủ 13 bảng nghiệp vụ.", "missing_count": len(missing)})
         # So file migration với schema_migrations để phát hiện DB cài thiếu
         # hoặc mã migration bị sửa sau khi áp dụng.
-        for path in (MIGRATION_004, MIGRATION_005, MIGRATION_006):
+        for path in (MIGRATION_004, MIGRATION_005, MIGRATION_006, MIGRATION_007):
             migration = executor.execute_technical(
                 "SELECT checksum FROM schema_migrations WHERE name = %s", (path.name,)
             )
@@ -114,6 +127,15 @@ def ready() -> dict[str, str | int]:
         expected_constraints = {
             (table, f"ck_{table}_{column}_nonempty", f"(({column})::text ~ '{whitespace_pattern}'::text)")
             for table, column in NONEMPTY_IDENTIFIERS.items()
+        } | {
+            (table, f"ck_{table}_{column}_nonempty", f"(({column})::text ~ '{whitespace_pattern}'::text)")
+            for table, column in NONEMPTY_TEXT_VARCHAR
+        } | {
+            (table, f"ck_{table}_{column}_nonempty", f"({column} ~ '{whitespace_pattern}'::text)")
+            for table, column in NONEMPTY_TEXT_COLUMNS
+        } | {
+            ("don_hang", "ck_don_hang_percentage_range", "(((loai_giam)::text <> 'PHAN_TRAM'::text) OR (gia_tri_giam <= (100)::numeric))"),
+            ("don_hang", "ck_don_hang_no_discount_zero", "(((loai_giam)::text <> 'KHONG_GIAM'::text) OR (gia_tri_giam = (0)::numeric))"),
         }
         complete = (
             BUSINESS_FUNCTIONS <= {row["identity"] for row in functions}
